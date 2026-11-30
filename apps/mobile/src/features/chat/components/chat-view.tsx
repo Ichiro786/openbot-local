@@ -1136,6 +1136,11 @@ export function ChatView({
   const send = useCallback((value: string) => latestSend.current(value), []);
   // OpenBot Local: an `openbot-ui` action or form in a reply sends a normal message to this chat.
   const uiAction = canSend && !readOnly ? send : undefined;
+  const latestKeepWorking = useRef(() => {});
+  latestKeepWorking.current = () => {
+    if (writable) deliver(t("mobile.chat.keepWorkingMessage"), null, []);
+  };
+  const keepWorking = useCallback(() => latestKeepWorking.current(), []);
   const cancelReply = useCallback(() => setReplyTarget(null), []);
   const respondToApproval = useCallback(
     (approval: PendingApproval, decision: ApprovalDecision) =>
@@ -1274,6 +1279,7 @@ export function ChatView({
                     onOpenTurn={thinkingAgentId ? openTurn : undefined}
                     onOpenSubagents={thinkingAgentId ? openSubagents : undefined}
                     onOpenMemoryChanges={thinkingAgentId ? openMemoryChanges : undefined}
+                    onKeepWorking={target.kind === "agent" && writable ? keepWorking : undefined}
                     questionForm={questionForm?.messageId ? questionForm : undefined}
                     onSelectQuestion={readOnly ? undefined : onSelectQuestion}
                     activityAccessory={activityAccessory}
