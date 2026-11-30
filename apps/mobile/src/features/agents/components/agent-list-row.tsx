@@ -31,7 +31,7 @@ import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { lineDirectionStyle } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
-import { registerZoomAvatar } from "@/shared/motion/liveZoom";
+import { cacheZoomAvatar, registerZoomAvatar } from "@/shared/motion/liveZoom";
 import { RowPressHighlight, rowPressStyle } from "@/shared/motion/RowPress";
 import { useColorOSMotion } from "@/shared/motion/useColorOSMotion";
 
@@ -110,7 +110,14 @@ export const AgentListRow = memo(function AgentListRow({ agent, leftInset = 20, 
     [chatId],
   );
   const avatar = (
-    <View ref={avatarRef} collapsable={false} style={{ width: CHAT_ROW_AVATAR_SIZE, height: CHAT_ROW_AVATAR_SIZE }}>
+    <View
+      ref={avatarRef}
+      collapsable={false}
+      style={{ width: CHAT_ROW_AVATAR_SIZE, height: CHAT_ROW_AVATAR_SIZE }}
+      onLayout={() => {
+        avatarRef.current?.measureInWindow((x, y, width, height) => cacheZoomAvatar(chatId, { x, y, width, height }));
+      }}
+    >
       {bloub}
       {waitBadge}
     </View>

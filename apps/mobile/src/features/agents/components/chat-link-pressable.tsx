@@ -12,8 +12,8 @@ import { useColorOSMotion } from "@/shared/motion/useColorOSMotion";
 
 export const ChatNavigationGateContext = createContext<ReturnType<typeof createChatNavigationGate> | null>(null);
 
-let lastZoomTapAt = 0;
-const ZOOM_TAP_GUARD_MS = 500;
+let lastZoomTap: { chatId?: string; at: number } = { at: 0 };
+const ZOOM_TAP_GUARD_MS = 250;
 
 export function ChatLinkPressable({
   chatId,
@@ -50,9 +50,13 @@ export function ChatLinkPressable({
   }, []);
   // Build 14: the chat grows out of this element and shrinks back into it (re-found by the chat's id).
   const element = useRef<ViewInstance>(null);
+  const lastRect = useRef<ZoomOrigin | null>(null);
   const window = useWindowDimensions();
   const measure = useRef((done: (rect: ZoomOrigin) => void) => {
-    element.current?.measureInWindow((x, y, width, height) => done({ x, y, width, height }));
+    element.current?.measureInWindow((x, y, width, height) => {
+      if (width > 0 && height > 0) lastRect.current = { x, y, width, height };
+      done({ x, y, width, height });
+    });
   }).current;
   useEffect(() => {
     if (!zoom || !chatId) return;
@@ -63,7 +67,11 @@ export function ChatLinkPressable({
     <Pressable
       {...props}
       ref={element}
+      onLayout={() => {
+        if (zoom) measure(() => undefined);
+      }}
       onPressIn={(event) => {
+        if (zoom) measure(() => undefined);
         if (chatId && prefetchServerId && !conversationStore.isUpToDate(chatId))
           void loadConversation(chatId, prefetchServerId).catch(() => undefined);
         onPressIn?.(event);
@@ -91,14 +99,17 @@ export function ChatLinkPressable({
           go();
           return;
         }
-        if (Date.now() - lastZoomTapAt < ZOOM_TAP_GUARD_MS) return;
-        lastZoomTapAt = Date.now();
-        // The chat grows from the tapped element (LiveZoomScreen): until it is measured (synchronous on
-        // the new architecture), a full-width strip at the tap.
+        const now = Date.now();
+        if (lastZoomTap.chatId === chatId && now - lastZoomTap.at < ZOOM_TAP_GUARD_MS) return;
+        lastZoomTap = { chatId, at: now };
         const { pageY, locationY } = event.nativeEvent;
-        const origin: ZoomOrigin = { x: 0, y: pageY - locationY, width: window.width, height: 72 };
+        const origin: ZoomOrigin = lastRect.current
+          ? { ...lastRect.current }
+          : { x: 0, y: pageY - locationY, width: window.width, height: 72 };
         armLiveZoom(origin, chatId, measure);
-        measure((rect) => Object.assign(origin, rect));
+        measure((rect) => {
+          if (rect.width > 0 && rect.height > 0) Object.assign(origin, rect);
+        });
         go();
       }}
     />
