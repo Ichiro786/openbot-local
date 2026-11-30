@@ -1153,7 +1153,7 @@ const MessageRow = memo(function MessageRow({
             },
             own: actionsControl.current?.own ?? null,
             onReply: shared.canReply && !bubble.progress ? () => actions.reply(bubble) : undefined,
-            onBranch: shared.branchPoints.has(bubble.id) ? () => actions.branch(bubble) : undefined,
+            onBranch: branchable ? () => actions.branch(bubble) : undefined,
             onCopy: copyText ? () => actionsControl.current?.copy() : undefined,
             onSelectText: selectable ? () => actions.selectText(bubble) : undefined,
             onReact: shared.canReact ? (emoji) => actionsControl.current?.react(emoji, true) : undefined,
