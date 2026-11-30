@@ -1,6 +1,5 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import { isAgentTaskOpen, taskNeedsYou } from "@openbot/team-client/agent-tasks";
-import { BlurView } from "expo-blur";
 import { type Href, router, useFocusEffect } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import { type ParamListBase, useNavigation } from "expo-router/react-navigation";
@@ -39,7 +38,6 @@ import {
   Keyboard,
   Pressable,
   ScrollView,
-  StyleSheet,
   TextInput,
   type TextInputInstance,
   View,
@@ -66,7 +64,7 @@ import { openChatFromPane, useChatListPane } from "@/features/agents/components/
 import { reportMobileNotification } from "@/features/analytics/failure-reports";
 import { MobileSearchResults, SearchCaption } from "@/features/search/components/mobile-search-results";
 import { setHomeSearchOpener } from "@/features/search/model/home-search-request";
-import { useAppDrawerMoving, useAppDrawerShown } from "@/features/servers/components/app-drawer-activity";
+import { useAppDrawerShown } from "@/features/servers/components/app-drawer-activity";
 import { useAppDrawer } from "@/features/servers/components/app-drawer-shell";
 import { TaskListRow } from "@/features/servers/components/task-list-row";
 import { taskStartId } from "@/features/servers/model/task-start-id";
@@ -76,15 +74,14 @@ import {
   useMobileWorkspaceReader,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
+import { AndroidBlurTarget } from "@/shared/components/android-header-blur";
 import { BlurSwap } from "@/shared/components/blur-swap";
 import { useBottomFieldMetrics } from "@/shared/components/bottom-field-metrics";
 import { ANDROID_BLUR, GLASS_CAPSULE_HEIGHT, GlassCapsule } from "@/shared/components/glass-capsule";
 import { LargeTitleBar } from "@/shared/components/large-title";
 import { SheetScrollEdgeEffect } from "@/shared/components/sheet-scroll-edge-effect";
-import { useBlurBudget } from "@/shared/glass/blurBudget";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion, useTransitionMode } from "@/shared/lib/motion";
-import { isAndroid } from "@/shared/lib/platform";
 import { selectionColorProps } from "@/shared/lib/selection-color";
 import { currentText, useText } from "@/shared/lib/text";
 import { fieldDirectionStyle } from "@/shared/lib/text-direction";
@@ -94,7 +91,6 @@ import { useGlassMenuFrostOpen } from "@/shared/motion/GlassMenu";
 import { HomeEdgeBlur } from "@/shared/motion/HomeEdgeBlur";
 import { type LiveZoom, liveZoomOf, useHomeCovered } from "@/shared/motion/liveZoom";
 import { edges } from "@/shared/motion/tokens";
-import { useBlurLive } from "@/shared/motion/useBlurLive";
 import { useColorOSMotion } from "@/shared/motion/useColorOSMotion";
 
 function openSearchedChat(pane: ReturnType<typeof useChatListPane>, agent: MobileAgent): void {
@@ -404,7 +400,7 @@ export function HomeSearchList({
     };
   });
   return (
-    <Animated.View className="flex-1" style={search.mounted && !search.settled ? style : undefined}>
+    <Animated.View className="flex-1" style={search.mounted ? style : undefined}>
       {children}
     </Animated.View>
   );
@@ -413,24 +409,16 @@ export function HomeSearchList({
 export function HomeSearchResults({
   search,
   barHeight,
-  blurTarget,
+  resultsBlurTarget,
 }: {
   search: HomeSearch;
   barHeight: number;
-  blurTarget?: RefObject<ViewInstance | null>;
+  resultsBlurTarget?: RefObject<ViewInstance | null>;
 }) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const dark = useUniwind().theme === "dark";
   const colorOS = useColorOSMotion().enabled;
-  const drawerMoving = useAppDrawerMoving();
-  const covered = useHomeCovered();
-  const menuFrost = useGlassMenuFrostOpen();
-  const frosted = isAndroid && ANDROID_BLUR && colorOS && Boolean(blurTarget);
-  const blurRunning =
-    frosted && search.open && search.settled && !drawerMoving && !covered && !menuFrost && Boolean(blurTarget?.current);
-  const blurLive = useBlurLive(blurRunning);
-  useBlurBudget(blurLive, "home-search-results");
   const { progress, closing } = search;
   const style = useAnimatedStyle(() => {
     const value = progress.get();
@@ -441,45 +429,40 @@ export function HomeSearchResults({
     };
   });
   if (!search.mounted && !search.prepared) return null;
+  const scrollView = (
+    <KeyboardAwareScrollView
+      style={{ flex: 1 }}
+      contentInsetAdjustmentBehavior="never"
+      contentContainerStyle={{
+        paddingTop: insets.top + RESULTS_TOP_GAP,
+        paddingBottom: HOME_SEARCH_HEIGHT + Math.max(insets.bottom, 12) + 24,
+        paddingLeft: insets.left,
+        paddingRight: insets.right,
+      }}
+      mode="insets"
+      bottomOffset={HOME_SEARCH_HEIGHT + KEYBOARD_GAP}
+      keyboardDismissMode="on-drag"
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      <HomeSearchBody search={search} />
+    </KeyboardAwareScrollView>
+  );
   return (
     <Animated.View
-      className={frosted ? "absolute inset-0" : "absolute inset-0 bg-background"}
+      className="absolute inset-0 bg-background"
       pointerEvents={search.open ? "auto" : "none"}
       accessibilityElementsHidden={!search.open}
       importantForAccessibility={search.open ? "auto" : "no-hide-descendants"}
-      style={[
-        frosted ? { backgroundColor: dark ? "rgba(0, 0, 0, 0.72)" : "rgba(255, 255, 255, 0.78)" } : undefined,
-        search.settled ? undefined : style,
-      ]}
+      style={[dark && colorOS ? { backgroundColor: "#000000" } : undefined, search.settled ? undefined : style]}
     >
-      {frosted && blurTarget?.current ? (
-        <BlurView
-          pointerEvents="none"
-          blurTarget={blurTarget}
-          blurMethod={blurRunning ? "dimezisBlurViewSdk31Plus" : "none"}
-          intensity={32}
-          blurReductionFactor={4}
-          tint={dark ? "dark" : "light"}
-          style={[StyleSheet.absoluteFill, { opacity: blurLive ? 1 : 0 }]}
-        />
-      ) : null}
-      <KeyboardAwareScrollView
-        style={{ flex: 1 }}
-        contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{
-          paddingTop: insets.top + RESULTS_TOP_GAP,
-          paddingBottom: HOME_SEARCH_HEIGHT + Math.max(insets.bottom, 12) + 24,
-          paddingLeft: insets.left,
-          paddingRight: insets.right,
-        }}
-        mode="insets"
-        bottomOffset={HOME_SEARCH_HEIGHT + KEYBOARD_GAP}
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <HomeSearchBody search={search} />
-      </KeyboardAwareScrollView>
+      {resultsBlurTarget ? (
+        <AndroidBlurTarget target={resultsBlurTarget} surface="canvas">
+          {scrollView}
+        </AndroidBlurTarget>
+      ) : (
+        scrollView
+      )}
       <SheetScrollEdgeEffect style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top }} />
     </Animated.View>
   );
@@ -581,9 +564,11 @@ function TaskTargetRow({ agent, onPress }: { agent: MobileAgent; onPress: () => 
 export function HomeSearchBar({
   search,
   blurTarget,
+  resultsBlurTarget,
 }: {
   search: HomeSearch;
   blurTarget?: RefObject<ViewInstance | null>;
+  resultsBlurTarget?: RefObject<ViewInstance | null>;
 }) {
   const { t } = useText();
   const { input } = search;
@@ -659,11 +644,12 @@ export function HomeSearchBar({
       ? t("mobile.search.placeholder")
       : t("common.search");
 
+  const activeBlurTarget = search.open && resultsBlurTarget ? resultsBlurTarget : blurTarget;
   return (
     <>
       <HomeSearchEdge
-        target={blurTarget}
-        paused={search.open || !homeAtRest}
+        target={activeBlurTarget}
+        paused={!homeAtRest}
         height={bottomGap + fieldHeight + edges.homeRise}
       />
       <Animated.View
@@ -729,8 +715,8 @@ export function HomeSearchBar({
             fallbackBackground={fieldBackground}
             tint={resultTint}
             tintShown={showsResult}
-            blurTarget={blurTarget}
-            blurPaused={search.open || !homeAtRest}
+            blurTarget={activeBlurTarget}
+            blurPaused={!homeAtRest}
           >
             <Animated.View
               className="flex-1"
