@@ -417,9 +417,9 @@ export const ChatComposer = memo(function ChatComposer({
   const leadingInset = attachments ? ROW_CONTROL_INSET : FIELD_INSET;
   const trailingInset = ROW_CONTROL_INSET + (dictationMic ? CONTROL_SIZE + CONTROL_GAP : 0);
   const rowTextWidth = barWidth - BAR_INSET * 2 - trailingInset - leadingInset;
-  const [wrap, setWrap] = useState({ lines: 1, width: 0 });
-  if (!displayText && (wrap.lines > 1 || wrap.width > rowTextWidth)) setWrap({ lines: 1, width: 0 });
-  const stacked = dictating || wrap.lines > 1 || wrap.width > rowTextWidth;
+  const [wrap, setWrap] = useState({ lines: 1, overflowsRow: false });
+  if (!displayText && (wrap.lines > 1 || wrap.overflowsRow)) setWrap({ lines: 1, overflowsRow: false });
+  const stacked = dictating || wrap.lines > 1 || wrap.overflowsRow;
   const fieldHeight = Math.max(
     TOOLBAR_HEIGHT,
     Math.min(MAX_INPUT_LINES, wrap.lines) * lineHeight + FIELD_VERTICAL_PADDING,
@@ -588,7 +588,7 @@ export const ChatComposer = memo(function ChatComposer({
     };
   });
   const stackedValue = useSharedValue(stacked ? 1 : 0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     stackedValue.set(
       withTiming(stacked ? 1 : 0, {
         duration: reducedMotion ? 0 : SHAPE_DURATION,
@@ -598,7 +598,7 @@ export const ChatComposer = memo(function ChatComposer({
     );
   }, [stacked, stackedValue, reducedMotion]);
   const fieldHeightValue = useSharedValue(fieldHeight);
-  useEffect(() => {
+  useLayoutEffect(() => {
     fieldHeightValue.set(
       withTiming(fieldHeight, {
         duration: shapeDuration,
@@ -632,7 +632,6 @@ export const ChatComposer = memo(function ChatComposer({
   const fieldOpenOffset =
     textDirection(displayText, layoutDirection()) === layoutDirection() ? openTextOffset : FIELD_INSET - trailingInset;
   const fieldSlideStyle = useAnimatedStyle(() => ({
-    height: fieldHeightValue.get(),
     transform: [
       {
         translateX:
@@ -1177,8 +1176,10 @@ export const ChatComposer = memo(function ChatComposer({
               }}
               onTextLayout={({ nativeEvent }) => {
                 const lines = Math.max(1, nativeEvent.lines.length);
-                const width = nativeEvent.lines.reduce((widest, line) => Math.max(widest, line.width), 0);
-                setWrap((current) => (current.lines === lines && current.width === width ? current : { lines, width }));
+                const overflowsRow = nativeEvent.lines.some((line) => line.width > rowTextWidth);
+                setWrap((current) =>
+                  current.lines === lines && current.overflowsRow === overflowsRow ? current : { lines, overflowsRow },
+                );
               }}
             >
               {`${displayText}​`}
@@ -1242,7 +1243,10 @@ export const ChatComposer = memo(function ChatComposer({
             <View>
               <Animated.View style={[{ overflow: "hidden" }, fieldBoxStyle]}>
                 <Animated.View
-                  style={[{ position: "absolute", left: FIELD_INSET, right: FIELD_INSET, bottom: 0 }, fieldSlideStyle]}
+                  style={[
+                    { position: "absolute", left: FIELD_INSET, right: FIELD_INSET, top: 0, height: fieldHeight },
+                    fieldSlideStyle,
+                  ]}
                 >
                   <ComposerPasteTarget ref={pasteRef} onPasteFiles={pasteFiles} onSubmitKey={submitKey}>
                     <TextInput

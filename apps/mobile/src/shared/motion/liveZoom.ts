@@ -57,6 +57,21 @@ type MeasureSource = (done: (rect: ZoomOrigin) => void) => void;
 /** Every mounted zoom source, by chat: a close re-finds its element by the chat's id. */
 const sources = new Map<string, Set<MeasureSource>>();
 const avatarSources = new Map<string, Set<MeasureSource>>();
+const cachedAvatarRects = new Map<string, ZoomOrigin>();
+let transitionSeq = 0;
+
+export function nextLiveZoomSeq() {
+  transitionSeq += 1;
+  return transitionSeq;
+}
+
+export function currentLiveZoomSeq() {
+  return transitionSeq;
+}
+
+export function cacheZoomAvatar(chatId: string, rect: ZoomOrigin): void {
+  if (rect.width > 0 && rect.height > 0) cachedAvatarRects.set(chatId, rect);
+}
 
 /** Called by a chat row while mounted: the zoom of that chat can find it again for its close. */
 export function registerZoomSource(chatId: string, measure: MeasureSource): () => void {
@@ -83,7 +98,10 @@ export function registerZoomAvatar(chatId: string, measure: MeasureSource): () =
   return () => {
     const current = avatarSources.get(chatId);
     current?.delete(measure);
-    if (current?.size === 0) avatarSources.delete(chatId);
+    if (current?.size === 0) {
+      avatarSources.delete(chatId);
+      cachedAvatarRects.delete(chatId);
+    }
   };
 }
 
@@ -92,7 +110,10 @@ export function resolveZoomAvatar(chatId: string | undefined, done: (rect: ZoomO
   const [first] = avatarSources.get(chatId) ?? [];
   if (!first) return false;
   first((rect) => {
-    if (rect.width > 0 && rect.height > 0) done(rect);
+    if (rect.width > 0 && rect.height > 0) {
+      cachedAvatarRects.set(chatId, rect);
+      done(rect);
+    }
   });
   return true;
 }
@@ -117,6 +138,7 @@ export function resolveZoomOrigin(zoom: LiveZoom, done: (rect: ZoomOrigin) => vo
 /** An armed zoom is for the push that follows the tap, never a later unrelated push. */
 const ARM_MS = 3000;
 let armed: {
+  seq: number;
   until: number;
   origin: ZoomOrigin;
   avatarOrigin?: ZoomOrigin;
@@ -128,6 +150,7 @@ let armed: {
 const homeHolds = new Map<string, () => void>();
 
 export type LiveZoom = {
+  seq: number;
   /** The tapped element's window rect (updated in place when a close re-finds it). */
   origin: ZoomOrigin;
   avatarOrigin?: ZoomOrigin;
@@ -156,9 +179,12 @@ function dropArmed(): void {
  */
 export function armLiveZoom(origin: ZoomOrigin, chatId?: string, measure?: MeasureSource): void {
   dropArmed();
+  const cachedAvatar = chatId !== undefined ? cachedAvatarRects.get(chatId) : undefined;
   const entry: NonNullable<typeof armed> = {
+    seq: nextLiveZoomSeq(),
     until: Date.now() + ARM_MS,
     origin,
+    avatarOrigin: cachedAvatar,
     chatId,
     measure,
     expire: setTimeout(dropArmed, ARM_MS),
@@ -178,6 +204,7 @@ export function liveZoomFor(routeKey: string | undefined): LiveZoom | undefined 
     armed = null;
     clearTimeout(current.expire);
     return {
+      seq: current.seq,
       origin: current.origin,
       avatarOrigin: current.avatarOrigin,
       chatId: current.chatId,
