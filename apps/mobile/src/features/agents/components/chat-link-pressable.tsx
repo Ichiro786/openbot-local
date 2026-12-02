@@ -12,7 +12,7 @@ import { useColorOSMotion } from "@/shared/motion/useColorOSMotion";
 
 export const ChatNavigationGateContext = createContext<ReturnType<typeof createChatNavigationGate> | null>(null);
 
-let lastZoomTapAt = 0;
+let lastZoomTap: { routeKey: string; chatId: string | undefined; at: number } | undefined;
 const ZOOM_TAP_GUARD_MS = 500;
 
 export function ChatLinkPressable({
@@ -77,29 +77,30 @@ export function ChatLinkPressable({
         // Build 11.3 council A6: a zoom-open navigates even if this row remounted meanwhile (a list
         // refresh or a settings re-render between the tap and the push dropped the open silently).
         // Link's handler pushes through the router, not through this instance.
+        const origin: ZoomOrigin | undefined = zoom
+          ? { x: 0, y: event.nativeEvent.pageY - event.nativeEvent.locationY, width: window.width, height: 72 }
+          : undefined;
+        if (origin) measure((rect) => Object.assign(origin, rect));
         const navigate = () => {
+          if (origin) {
+            const now = Date.now();
+            if (
+              lastZoomTap?.routeKey === route.key &&
+              lastZoomTap.chatId === chatId &&
+              now - lastZoomTap.at < ZOOM_TAP_GUARD_MS
+            )
+              return;
+            lastZoomTap = { routeKey: route.key, chatId, at: now };
+            // Arm only when the gate lets this tap navigate, so queued taps cannot expire the zoom.
+            armLiveZoom(origin, chatId, measure);
+          }
           openTraceMark("navigate called (after the gate)");
           if (mounted.current || zoom) onPress?.(event);
         };
-        const go = () => {
-          openTraceMark("go: gate request");
-          if (pane) openChatFromPane(pane, chatId, navigate);
-          else if (gate && colorOS && route.name === "connected") gate.request(navigate, navigation.isFocused);
-          else navigate();
-        };
-        if (!zoom) {
-          go();
-          return;
-        }
-        if (Date.now() - lastZoomTapAt < ZOOM_TAP_GUARD_MS) return;
-        lastZoomTapAt = Date.now();
-        // The chat grows from the tapped element (LiveZoomScreen): until it is measured (synchronous on
-        // the new architecture), a full-width strip at the tap.
-        const { pageY, locationY } = event.nativeEvent;
-        const origin: ZoomOrigin = { x: 0, y: pageY - locationY, width: window.width, height: 72 };
-        armLiveZoom(origin, chatId, measure);
-        measure((rect) => Object.assign(origin, rect));
-        go();
+        openTraceMark("go: gate request");
+        if (pane) openChatFromPane(pane, chatId, navigate);
+        else if (gate && colorOS && route.name === "connected") gate.request(navigate, navigation.isFocused);
+        else navigate();
       }}
     />
   );
