@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AppState, Linking } from "react-native";
 import { useUniwind } from "uniwind";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
+import { agentLiveActivity } from "@/features/live-activity/agent-live-activity";
 import { NotificationMatrix } from "@/features/push-notifications/components/notification-matrix";
 import { pushNotificationsNative } from "@/features/push-notifications/push-notifications-native";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
@@ -129,9 +130,9 @@ export function NotificationsSettingsScreen() {
       </SettingsSection>
       {/* OpenBot Local: on Android the same choice drives the Live Update notification (Android 16
           ProgressStyle, shown by realme UI / ColorOS as a Live Alert) while an agent works. */}
-      {isAndroid && !liveUpdatesAvailable ? null : (
+      {isAndroid && (!liveUpdatesAvailable || !agentLiveActivity()) ? null : (
         <SettingsSection
-          title={isAndroid ? "Live updates" : t("mobile.settings.liveActivities.title")}
+          title={t(isAndroid ? "mobile.settings.liveUpdates.title" : "mobile.settings.liveActivities.title")}
           footer={
             liveActivitiesError ??
             (isAndroid
@@ -159,7 +160,9 @@ export function NotificationsSettingsScreen() {
               disclosure={false}
               onPress={() => saveLiveActivities(liveActivities.enabled)}
             >
-              <Typography.Paragraph>{t("mobile.settings.liveActivities.retry")}</Typography.Paragraph>
+              <Typography.Paragraph>
+                {t(isAndroid ? "mobile.settings.liveUpdates.retry" : "mobile.settings.liveActivities.retry")}
+              </Typography.Paragraph>
             </SettingsRow>
           ) : null}
           {isAndroid && liveUpdatesSdk >= 36 && !liveUpdatesPromoted && liveActivities.enabled ? (
