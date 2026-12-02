@@ -127,18 +127,6 @@ export function AndroidHeaderBlur({
         height === undefined ? { bottom: -belowBar } : { height: height + belowBar },
         fadeStyle,
       ]}
-      maskElement={
-        <Svg height="100%" width={maskWidth}>
-          <Defs>
-            <LinearGradient id="android-header-mask" x1="0" x2="0" y1="0" y2="1">
-              {maskStops(full).map(({ offset, opacity }) => (
-                <Stop key={offset} offset={offset} stopColor="#000000" stopOpacity={opacity} />
-              ))}
-            </LinearGradient>
-          </Defs>
-          <AnimatedRect fill="url(#android-header-mask)" height="100%" width={maskWidth} animatedProps={maskProps} />
-        </Svg>
-      }
     >
       <MaskedView
         androidRenderingMode="hardware"

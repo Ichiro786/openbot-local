@@ -86,7 +86,7 @@ export function useGptLiveConversation(input: GptLiveConversationInput): LiveCon
     if (state.open && (!input.focused || (!input.foreground && !starting))) controller.end();
   }, [controller, state.open, input.focused, input.foreground, starting]);
 
-  useLiveCallSession(controller, state.open, input.endsOnBack);
+  useLiveCallSession(controller, state.open, input.focused, input.endsOnBack);
 
   return {
     open: state.open,
