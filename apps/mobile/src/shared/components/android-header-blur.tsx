@@ -18,6 +18,7 @@ import { useUniwind } from "uniwind";
 import { AndroidStackBackButton } from "@/shared/components/android-header-button";
 import { ANDROID_BLUR } from "@/shared/components/glass-capsule";
 import { useBlurBudget } from "@/shared/glass/blurBudget";
+import { useEdgeMaskWidth } from "@/shared/lib/edge-mask-width";
 import { typeScale } from "@/shared/lib/type-scale";
 import { useScreenFocusedWhile } from "@/shared/lib/use-screen-focused-while";
 import { useBlurLive } from "@/shared/motion/useBlurLive";
@@ -105,6 +106,7 @@ export function AndroidHeaderBlur({
   progress?: SharedValue<number>;
   paused?: boolean;
 }) {
+  const maskWidth = useEdgeMaskWidth();
   const { theme } = useUniwind();
   const focused = useScreenFocusedWhile(true);
   const fullBar = useSharedValue(1);
@@ -164,9 +166,11 @@ export function AndroidBlurHeader({
   navigation,
   blurTarget,
   underStatusBar,
+  blurShown,
 }: Pick<NativeStackHeaderProps, "options" | "back" | "navigation"> & {
   blurTarget: RefObject<ViewInstance | null>;
   underStatusBar: boolean;
+  blurShown?: SharedValue<number>;
 }) {
   const insets = useSafeAreaInsets();
   const foreground = String(useThemeColor("foreground"));
@@ -180,7 +184,7 @@ export function AndroidBlurHeader({
   const title = typeof options.headerTitle === "string" ? options.headerTitle : (options.title ?? "");
   return (
     <View style={{ paddingTop: underStatusBar ? insets.top : 0 }}>
-      <AndroidHeaderBlur target={blurTarget} shape={underStatusBar ? "screen" : "sheet"} />
+      <AndroidHeaderBlur target={blurTarget} shape={underStatusBar ? "screen" : "sheet"} progress={blurShown} />
       <View
         className="flex-row items-center"
         style={{ height: BAR_HEIGHT, paddingLeft: insets.left + 4, paddingRight: insets.right + 4 }}

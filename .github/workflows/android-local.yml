@@ -303,7 +303,7 @@ jobs:
           fi
 
 
-      - name: Verify upgrade compatibility with build 16.1
+      - name: Verify upgrade compatibility with apk-0.81.3
         env:
           GH_TOKEN: ${{ github.token }}
           APK: ${{ steps.apk.outputs.path }}
@@ -312,7 +312,7 @@ jobs:
           trap 'rc=$?; for file in /tmp/previous-cert.txt /tmp/current-cert.txt /tmp/previous-digest.txt /tmp/current-digest.txt; do if [ -f "$file" ]; then echo "=== $file ==="; cat "$file"; fi; done; exit "$rc"' ERR
           set -x
           mkdir -p /tmp/openbot-previous
-          gh run download 43945578236 --repo "$GITHUB_REPOSITORY" --name openbot-local-apk-115 --dir /tmp/openbot-previous
+          gh release download apk-0.81.3 --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir /tmp/openbot-previous
           previous=$(find /tmp/openbot-previous -name '*.apk' -print -quit)
           [ -n "$previous" ] || { echo "::error::Previous APK is missing"; exit 1; }
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)

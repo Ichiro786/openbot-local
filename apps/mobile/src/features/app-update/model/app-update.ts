@@ -25,6 +25,7 @@ import {
   newestLocalUpdate,
   parseLocalReleases,
 } from "./local-releases";
+import { reloadAppOnce } from "@/shared/lib/app-reload";
 import { isIOS } from "@/shared/lib/platform";
 
 export type AppUpdate =
@@ -243,9 +244,7 @@ export function useAppUpdate(): AppUpdate | null {
 
 export async function installAppUpdate(update: AppUpdate, reloadColor: string): Promise<void> {
   if (update.kind === "ready") {
-    await Updates.reloadAsync({
-      reloadScreenOptions: { backgroundColor: reloadColor, fade: true, spinner: { enabled: false } },
-    });
+    await reloadAppOnce(reloadColor);
     return;
   }
   // OpenBot Local: the APK of our release downloads in the browser; its release page is the fallback.
