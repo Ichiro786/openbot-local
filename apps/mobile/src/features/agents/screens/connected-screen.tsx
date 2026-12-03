@@ -58,6 +58,7 @@ import {
   chatListSectionIds,
 } from "@/features/agents/model/chat-list-rows";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { serverOpenShown } from "@/features/analytics/server-open";
 import {
   AppUpdateBlock,
   AppUpdateSpacer,
@@ -582,6 +583,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   useEffect(() => {
     if (listServerId) scroll.scrolled.set(0);
   }, [listServerId, scroll.scrolled]);
+  useEffect(() => {
+    if (listReady && hasSelectedServer) serverOpenShown(listServerId, activeServerOnline ? "live" : "saved");
+  }, [listReady, hasSelectedServer, listServerId, activeServerOnline]);
   const showAgentsScene =
     hasSelectedServer &&
     activeServerOnline &&
@@ -847,7 +851,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   };
   const openServersButton = (
     <HeaderIconButton accessibilityLabel={t("mobile.agent.home.openServers")} glass={buttonGlass} onPress={openDrawer}>
-      <PanelLeft color={iconColor} size={22} strokeWidth={2} style={MIRROR_IN_RTL} />
+      <PanelLeft color={iconColor} size={22} style={MIRROR_IN_RTL} />
     </HeaderIconButton>
   );
   const headerLeading = (
@@ -1043,7 +1047,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                     serverDirectoryState === "error" && servers.length === 0 ? (
                       <View className="flex-1 items-center justify-center gap-5 px-8 py-16">
                         <View className="size-16 items-center justify-center rounded-3xl bg-control">
-                          <WifiOff color={mutedColor} size={28} strokeWidth={1.6} />
+                          <WifiOff color={mutedColor} size={28} />
                         </View>
                         <View className="items-center gap-1.5">
                           <Typography.Heading type="h4">{t("mobile.agent.home.serversFailed")}</Typography.Heading>
@@ -1068,7 +1072,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                     ) : servers.length === 0 ? (
                       <View className="flex-1 items-center justify-center gap-5 px-8 py-16">
                         <View className="size-16 items-center justify-center rounded-3xl bg-control">
-                          <Layers3 color={mutedColor} size={28} strokeWidth={1.6} />
+                          <Layers3 color={mutedColor} size={28} />
                         </View>
                         <View className="items-center gap-1.5">
                           <Typography.Heading type="h4">{t("mobile.agent.home.noServers")}</Typography.Heading>
@@ -1089,7 +1093,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                       </View>
                     ) : activeAgents.length === 0 && !activeServerOnline ? (
                       <View className="flex-1 items-center justify-center gap-5 px-8 py-16">
-                        <WifiOff color={mutedColor} size={28} strokeWidth={1.6} />
+                        <WifiOff color={mutedColor} size={28} />
                         <View className="items-center gap-1.5">
                           <Typography.Heading type="h4">{t("mobile.agent.home.waiting")}</Typography.Heading>
                           <Typography.Paragraph align="center" className="text-text-secondary">
@@ -1281,7 +1285,7 @@ function NoChatOpen() {
     <View className="flex-1 items-center justify-center gap-5 bg-background px-8">
       <Stack.Screen options={{ headerShown: false, title: "" }} />
       <View className="size-16 items-center justify-center rounded-3xl bg-control">
-        <MessagesSquare color={String(muted)} size={28} strokeWidth={1.6} />
+        <MessagesSquare color={String(muted)} size={28} />
       </View>
       <View className="items-center gap-1.5">
         <Typography.Heading type="h4">{t("mobile.agent.home.noChatOpen")}</Typography.Heading>

@@ -904,7 +904,7 @@ function TaskResultContent({
         {label}
       </Typography.Paragraph>
       {ok ? (
-        <Check color={color} size={18} strokeWidth={2.4} />
+        <Check color={color} size={18} />
       ) : (
         <Typography.Paragraph className="font-medium" style={[typeScale.caption, { color, opacity: 0.8 }]}>
           {t("mobile.search.thread.tryAgain")}
@@ -1190,7 +1190,7 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
         </View>
         <View className="flex-row items-start gap-2">
           <View className="pt-0.5">
-            <ListChecks color={muted} size={16} strokeWidth={1.8} />
+            <ListChecks color={muted} size={16} />
           </View>
           <Typography.Paragraph className="min-w-0 flex-1 text-muted" style={typeScale.caption}>
             {t("mobile.search.thread.how", { name: agent.name })}{" "}
@@ -1217,7 +1217,7 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
               style={({ pressed }) => ({ opacity: pressed ? 0.58 : 1 })}
               onPress={() => search.fillTask(idea)}
             >
-              <ListRestart color={muted} size={18} strokeWidth={1.8} />
+              <ListRestart color={muted} size={18} />
               <Typography.Paragraph className="min-w-0 flex-1" numberOfLines={1} style={typeScale.body}>
                 {idea}
               </Typography.Paragraph>
@@ -1308,7 +1308,7 @@ function ShortcutChip({ shortcut, onPress }: { shortcut: Shortcut; onPress: () =
           className="h-9 flex-row items-center gap-1.5 rounded-full bg-control px-3.5"
           style={[{ transform: [{ scale: pressed ? 0.97 : 1 }] }, PRESS_SCALE]}
         >
-          <Icon color={secondary} size={16} strokeWidth={1.9} />
+          <Icon color={secondary} size={16} />
           <Typography.Paragraph className="font-medium" style={typeScale.preview}>
             {shortcut.label}
           </Typography.Paragraph>

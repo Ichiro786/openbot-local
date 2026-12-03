@@ -100,7 +100,7 @@ import { attachmentTypeLabel, shareLocalAttachment, showFileFailure } from "./at
 import { AttachmentPreviewSheet } from "./attachment-preview-sheet";
 import { ComposerAttachmentTile, localPreviewUri } from "./composer-attachment-tile";
 import type { ComposerContextMeter } from "./composer-context-ring";
-import { DictationMic, DictationStrip } from "./composer-dictation";
+import { DictationMic, DictationStrip, LONG_PRESS_MS } from "./composer-dictation";
 import {
   addPastedFiles,
   type ComposerPasteHandle,
@@ -280,10 +280,11 @@ export const ChatComposer = memo(function ChatComposer({
   const [previewId, setPreviewId] = useState<string | null>(null);
   const previewItem = files.find((item) => item.id === previewId) ?? null;
   const query = mentionQuery(draft, cursor);
-  const [skillsOnly, setSkillsOnly] = useState(false);
+  const [skillPickerOpened, setSkillPickerOpened] = useState(false);
+  const skillsOnly = skillPickerOpened || query?.trigger === "$";
   const hasQuery = query !== null;
   useEffect(() => {
-    if (!hasQuery) setSkillsOnly(false);
+    if (!hasQuery) setSkillPickerOpened(false);
   }, [hasQuery]);
   const skillSuggestions = query
     ? mentionSkills
@@ -390,7 +391,7 @@ export const ChatComposer = memo(function ChatComposer({
     const position = mentionDraft(next).text.length;
     setCursor(position);
     pendingCursor.current = position;
-    setSkillsOnly(true);
+    setSkillPickerOpened(true);
     inputRef.current?.focus();
   }, [skillPickerVersion, onChangeDraft]);
   const fontScale = useFontScale();
@@ -1087,12 +1088,12 @@ export const ChatComposer = memo(function ChatComposer({
                         const position = query.start + tag.name.length + (kind === "tab" || kind === "thread" ? 1 : 2);
                         setCursor(position);
                         pendingCursor.current = position;
-                        setSkillsOnly(false);
+                        setSkillPickerOpened(false);
                         inputRef.current?.focus();
                       }}
                     >
                       <View className="size-7 items-center justify-center rounded-lg bg-control">
-                        <Icon color={String(foreground)} size={16} strokeWidth={1.9} />
+                        <Icon color={String(foreground)} size={16} />
                       </View>
                       <Typography.Paragraph numberOfLines={1} className="flex-1">
                         {tag.name}
@@ -1438,6 +1439,19 @@ export const ChatComposer = memo(function ChatComposer({
                     accentGlyph={accentGlyph}
                     muted={muted}
                     onPress={pressControl}
+                    onLongPress={control.mode === "dictate" ? openVoiceSettings : undefined}
+                    delayLongPress={LONG_PRESS_MS}
+                    accessibilityActions={
+                      control.mode === "dictate" && controlReady
+                        ? [{ name: "activate" }, { name: "longpress", label: voiceSettingsLabel }]
+                        : undefined
+                    }
+                    onAccessibilityAction={({ nativeEvent }) => {
+                      if (!controlReady) return;
+                      if (nativeEvent.actionName === "activate") pressControl();
+                      else if (nativeEvent.actionName === "longpress" && control.mode === "dictate")
+                        openVoiceSettings();
+                    }}
                   />
                 </Animated.View>
               </View>
@@ -1482,7 +1496,7 @@ export const ChatComposer = memo(function ChatComposer({
               }}
             >
               <Animated.View style={plusGlyphStyle}>
-                <Plus color={String(foreground)} size={24} strokeWidth={1.8} />
+                <Plus color={String(foreground)} size={24} />
               </Animated.View>
               {contextAlert ? (
                 <View

@@ -119,7 +119,7 @@ export function AndroidStackBackButton({ glass: hasGlass, onPress }: { glass: bo
       }}
     >
       <GlassCircle glass={hasGlass ? glass : undefined}>
-        <ArrowLeft color={String(foreground)} size={22} strokeWidth={2} style={MIRROR_IN_RTL} />
+        <ArrowLeft color={String(foreground)} size={22} style={MIRROR_IN_RTL} />
       </GlassCircle>
     </AnimatedPressable>
   );

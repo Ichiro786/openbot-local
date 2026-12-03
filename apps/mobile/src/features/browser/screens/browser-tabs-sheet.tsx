@@ -97,7 +97,7 @@ export function BrowserTabsSheet() {
               isDisabled={!canUseTab}
               onPress={() => run((screen) => screen.navigate("back"))}
             >
-              <ChevronLeft color={iconColor} size={20} strokeWidth={2} style={MIRROR_IN_RTL} />
+              <ChevronLeft color={iconColor} size={20} style={MIRROR_IN_RTL} />
             </Button>
             <Button
               isIconOnly
@@ -107,7 +107,7 @@ export function BrowserTabsSheet() {
               isDisabled={!canUseTab}
               onPress={() => run((screen) => screen.navigate("forward"))}
             >
-              <ChevronRight color={iconColor} size={20} strokeWidth={2} style={MIRROR_IN_RTL} />
+              <ChevronRight color={iconColor} size={20} style={MIRROR_IN_RTL} />
             </Button>
           </>
         )}
@@ -148,7 +148,7 @@ export function BrowserTabsSheet() {
               accessibilityLabel={t("mobile.browser.address.clear")}
               onPress={() => setDraft("")}
             >
-              <CircleX color={String(muted)} size={18} strokeWidth={2} />
+              <CircleX color={String(muted)} size={18} />
             </Button>
           ) : null
         ) : (
@@ -161,11 +161,7 @@ export function BrowserTabsSheet() {
               isDisabled={!tab}
               onPress={() => void copyLink()}
             >
-              {copied ? (
-                <Check color={String(accent)} size={18} strokeWidth={2} />
-              ) : (
-                <Link2 color={iconColor} size={18} strokeWidth={2} />
-              )}
+              {copied ? <Check color={String(accent)} size={18} /> : <Link2 color={iconColor} size={18} />}
             </Button>
             <Button
               isIconOnly
@@ -175,7 +171,7 @@ export function BrowserTabsSheet() {
               isDisabled={!canUseTab}
               onPress={() => run((screen) => screen.reload())}
             >
-              <RotateCw color={iconColor} size={18} strokeWidth={2} />
+              <RotateCw color={iconColor} size={18} />
             </Button>
           </>
         )}
@@ -237,7 +233,7 @@ export function BrowserTabsSheet() {
                         {unseen ? (
                           <View className="size-2.5 rounded-full bg-accent" />
                         ) : (
-                          <Globe color={String(muted)} size={20} strokeWidth={1.8} />
+                          <Globe color={String(muted)} size={20} />
                         )}
                       </View>
                       <View className="min-w-0 flex-1">
@@ -261,7 +257,7 @@ export function BrowserTabsSheet() {
                         }, false)
                       }
                     >
-                      <X color={String(muted)} size={18} strokeWidth={2} />
+                      <X color={String(muted)} size={18} />
                     </Button>
                   </View>
                 </View>
@@ -301,7 +297,7 @@ function SheetTile({
         className="h-18 w-full items-center justify-center rounded-3xl bg-control"
         style={{ borderCurve: "continuous" }}
       >
-        <Icon color={iconColor} size={24} strokeWidth={1.9} />
+        <Icon color={iconColor} size={24} />
       </View>
       <Typography.Paragraph type="body-xs" className="text-muted" numberOfLines={1}>
         {label}
