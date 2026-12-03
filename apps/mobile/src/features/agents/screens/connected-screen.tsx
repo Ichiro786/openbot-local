@@ -437,6 +437,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const buttonGlass = useChromeGlass({ shadow: isIOS });
   const colorOSHeader = useColorOSMotion().enabled && isAndroid;
   const barBlurTarget = useRef<ViewInstance>(null);
+  const searchResultsBlurTarget = useRef<ViewInstance>(null);
   // ColorOS glass menus opened while home has focus frost this same list target (build 9).
   useFrostTarget(barBlurTarget, isAndroid);
   const iconColor = String(foreground);
@@ -1128,10 +1129,12 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       )}
 
       {searchShows ? (
-        <HomeSearchResults search={search} barHeight={searchBarOffset} blurTarget={barBlurTarget} />
+        <HomeSearchResults search={search} barHeight={searchBarOffset} resultsBlurTarget={searchResultsBlurTarget} />
       ) : null}
 
-      {searchShows && !updateHeader.expanded ? <HomeSearchBar search={search} blurTarget={barBlurTarget} /> : null}
+      {searchShows && !updateHeader.expanded ? (
+        <HomeSearchBar search={search} blurTarget={barBlurTarget} resultsBlurTarget={searchResultsBlurTarget} />
+      ) : null}
 
       {onboardingReady ? (
         <Animated.View exiting={ONBOARDING_EXIT} style={StyleSheet.absoluteFill}>
