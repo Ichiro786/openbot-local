@@ -1,7 +1,7 @@
 import { type PropsWithChildren, useEffect, useRef } from "react";
 import { View, type ViewInstance } from "react-native";
 
-import { registerZoomAvatar } from "@/shared/motion/liveZoom";
+import { cacheZoomAvatar, registerZoomAvatar } from "@/shared/motion/liveZoom";
 
 /**
  * OpenBot Local: the avatar that a closing chat morphs into (land-on-blob, PR #39/#41).
@@ -28,7 +28,18 @@ export function AgentPinAvatar({ agentId, children, location, size }: AgentPinAv
   }, [agentId, location]);
 
   return (
-    <View ref={ref} collapsable={false} style={{ height: size, width: size }}>
+    <View
+      ref={ref}
+      collapsable={false}
+      style={{ height: size, width: size }}
+      onLayout={
+        location === "pinned" || location === "row"
+          ? () => {
+              ref.current?.measureInWindow((x, y, width, height) => cacheZoomAvatar(agentId, { x, y, width, height }));
+            }
+          : undefined
+      }
+    >
       {children}
     </View>
   );
