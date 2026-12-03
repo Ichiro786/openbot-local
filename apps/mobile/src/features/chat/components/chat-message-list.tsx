@@ -10,7 +10,7 @@ import {
   markdownPreviewText,
 } from "@openbot/contracts/markdown-preview-text";
 import { router, useIsFocused } from "expo-router";
-import { Button, Spinner, Typography } from "heroui-native";
+import { Spinner, Typography } from "heroui-native";
 import CircleX from "lucide-react-native/icons/circle-x";
 import CornerUpRight from "lucide-react-native/icons/corner-up-right";
 import GitFork from "lucide-react-native/icons/git-fork";

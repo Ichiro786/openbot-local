@@ -4,6 +4,7 @@
 - versionName 1.4.16 / versionCode 10444.
 - Fix the Android build for the new browser-keys module: rename the view property `enabled` to `keysEnabled` because it clashes with the Android `View.setEnabled` method. The JavaScript prop name stays `enabled`.
 - Take upstream's lucide-react-native patch so the bundler finds the `lucide-react-native/context` export. The patch adds only the export entry.
+- Fix a duplicate Button import in the browser screen and the chat message list: keep the fork's shared Button and drop Button from the heroui-native import in both files.
 
 ### Added
 

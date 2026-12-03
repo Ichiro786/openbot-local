@@ -5,3 +5,4 @@
 - App: raise Android versionCode to 10444. Upstream mobile version stays at 1.4.16.
 - App: fix the Android build for the new upstream browser-keys module. Rename the view property `enabled` to `keysEnabled` because it clashes with the Android `View.setEnabled` method. The JavaScript prop name stays `enabled`.
 - App: take upstream's lucide-react-native patch so the JavaScript bundler finds the `lucide-react-native/context` export that the app layout imports. The patch adds only the export entry; the icon files already ship in the package.
+- App: fix a duplicate Button import in the browser screen and the chat message list. Keep the fork's shared Button; drop Button from the heroui-native import in both files.
