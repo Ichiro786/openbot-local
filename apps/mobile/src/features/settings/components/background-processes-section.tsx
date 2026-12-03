@@ -121,7 +121,7 @@ export function BackgroundProcessesSection({ serverId, online }: { serverId: str
                   <AgentDefaultsAvatar agent={agent} />
                 ) : (
                   <View style={{ width: ICON_SIZE, alignItems: "center" }}>
-                    <Server size={20} color={muted} strokeWidth={1.5} />
+                    <Server size={20} color={muted} />
                   </View>
                 )
               }
@@ -134,7 +134,7 @@ export function BackgroundProcessesSection({ serverId, online }: { serverId: str
                   accessibilityLabel={t("mobile.settings.agents.processes.stopLabel", { pid: String(process.pid) })}
                   onPress={() => confirmStop(process)}
                 >
-                  <Square color={muted} fill={muted} size={14} strokeWidth={1.75} />
+                  <Square color={muted} fill={muted} size={14} />
                 </Button>
               }
             >

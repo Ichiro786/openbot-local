@@ -14,6 +14,7 @@ import { agentPageFullScreen, forgetAgentPage } from "@/features/agents/model/ag
 import { createChatNavigationGate } from "@/features/agents/model/chat-navigation-gate";
 import { ConnectedScreen } from "@/features/agents/screens/connected-screen";
 import { whenUnlocked } from "@/features/app-lock/model/app-lock";
+import { ExtensionSignInOpener } from "@/features/auth/components/extension-sign-in-opener";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { AudioWaveformHost } from "@/features/chat/components/audio-waveform-host";
 import { MermaidRendererHost } from "@/features/chat/components/mermaid-renderer-host";
@@ -36,6 +37,7 @@ import type { ShortcutOpenTarget } from "@/features/shortcuts/model/shortcut-tar
 import { ShortcutVoiceCallStarter, startShortcutVoiceCall } from "@/features/shortcuts/shortcut-voice-call";
 import { logShortcutVoice, setShortcutNavigator } from "@/features/shortcuts/shortcuts-native";
 import { VoiceCallHost } from "@/features/voice/components/voice-call-host";
+import { setWidgetNavigator } from "@/features/widgets/model/widget-links";
 import {
   MobileWorkspaceProvider,
   useMobileWorkspaceReader,
@@ -184,6 +186,15 @@ function AuthenticatedStack() {
     scrollEdgeEffects: { top: "hidden", bottom: "soft" },
     title: "",
   } as const;
+  const formSheet = (sheetAllowedDetents: number[]) =>
+    ({
+      contentStyle: { backgroundColor: sheetBackground },
+      headerShown: false,
+      scrollEdgeEffects: { top: "hidden", bottom: "soft" },
+      presentation: "formSheet",
+      sheetAllowedDetents,
+      sheetGrabberVisible: true,
+    }) as const;
 
   const { closeDrawer } = useAppDrawer();
   const [navigationGate] = useState(createChatNavigationGate);
@@ -261,6 +272,13 @@ function AuthenticatedStack() {
     [closeDrawer, openFromOutside],
   );
   useEffect(() => setQuickActionNavigator(openQuickAction), [openQuickAction]);
+  useEffect(
+    () =>
+      setWidgetNavigator((target) =>
+        target.type === "chat" ? openFromOutside(target.agentId, target.serverId) : openQuickAction(target),
+      ),
+    [openFromOutside, openQuickAction],
+  );
   const openShortcutTarget = useCallback(
     (target: ShortcutOpenTarget) => {
       if (target.screen === "chat") {
@@ -381,6 +399,7 @@ function AuthenticatedStack() {
     <ChatNavigationGateContext value={navigationGate}>
       <ShownScreenTracker onChange={setShown} />
       <ShortcutVoiceCallStarter openChat={openFromOutside} />
+      <ExtensionSignInOpener />
       <Stack
         screenListeners={({ route }) =>
           route.name === "connected"
@@ -754,116 +773,17 @@ function AuthenticatedStack() {
         <Stack.Screen name="server-usage/index" options={largeTitlePage} />
         <Stack.Screen name="server-library" options={largeTitlePage} />
         <Stack.Screen name="server-marketplace/index" options={largeTitlePage} />
-        <Stack.Screen
-          name="share"
-          options={{
-            contentStyle: { backgroundColor: sheetBackground },
-            headerShown: false,
-            scrollEdgeEffects: { top: "hidden", bottom: "soft" },
-            presentation: "formSheet",
-            sheetAllowedDetents: [0.85],
-            sheetGrabberVisible: true,
-          }}
-        />
-        <Stack.Screen
-          name="plan-limits"
-          options={{
-            contentStyle: { backgroundColor: sheetBackground },
-            headerShown: false,
-            scrollEdgeEffects: { top: "hidden", bottom: "soft" },
-            presentation: "formSheet",
-            sheetAllowedDetents: [0.85],
-            sheetGrabberVisible: true,
-          }}
-        />
-        <Stack.Screen
-          name="message-actions"
-          options={{
-            contentStyle: { backgroundColor: sheetBackground },
-            headerShown: false,
-            scrollEdgeEffects: { top: "hidden", bottom: "soft" },
-            presentation: "formSheet",
-            sheetAllowedDetents: [0.6],
-            sheetGrabberVisible: true,
-          }}
-        />
-        <Stack.Screen
-          name="pinned-messages"
-          options={{
-            contentStyle: { backgroundColor: sheetBackground },
-            headerShown: false,
-            scrollEdgeEffects: { top: "hidden", bottom: "soft" },
-            presentation: "formSheet",
-            sheetAllowedDetents: [0.6, 0.85],
-            sheetGrabberVisible: true,
-          }}
-        />
-        <Stack.Screen
-          name="queued-messages"
-          options={{
-            contentStyle: { backgroundColor: sheetBackground },
-            headerShown: false,
-            scrollEdgeEffects: { top: "hidden", bottom: "soft" },
-            presentation: "formSheet",
-            sheetAllowedDetents: [0.85],
-            sheetGrabberVisible: true,
-          }}
-        />
-        <Stack.Screen
-          name="vault-request"
-          options={{
-            contentStyle: { backgroundColor: sheetBackground },
-            headerShown: false,
-            scrollEdgeEffects: { top: "hidden", bottom: "soft" },
-            presentation: "formSheet",
-            sheetAllowedDetents: [0.85],
-            sheetGrabberVisible: true,
-          }}
-        />
-        <Stack.Screen
-          name="turn-thinking"
-          options={{
-            contentStyle: { backgroundColor: sheetBackground },
-            headerShown: false,
-            scrollEdgeEffects: { top: "hidden", bottom: "soft" },
-            presentation: "formSheet",
-            sheetAllowedDetents: [0.85],
-            sheetGrabberVisible: true,
-          }}
-        />
-        <Stack.Screen
-          name="subagent"
-          options={{
-            contentStyle: { backgroundColor: sheetBackground },
-            headerShown: false,
-            scrollEdgeEffects: { top: "hidden", bottom: "soft" },
-            presentation: "formSheet",
-            sheetAllowedDetents: [0.85],
-            sheetGrabberVisible: true,
-          }}
-        />
-        <Stack.Screen
-          name="memory-changes"
-          options={{
-            contentStyle: { backgroundColor: sheetBackground },
-            headerShown: false,
-            scrollEdgeEffects: { top: "hidden", bottom: "soft" },
-            presentation: "formSheet",
-            sheetAllowedDetents: [0.85],
-            sheetGrabberVisible: true,
-          }}
-        />
-        <Stack.Screen
-          name="settings"
-          options={{
-            contentStyle: { backgroundColor: sheetBackground },
-            headerShown: false,
-            scrollEdgeEffects: { top: "hidden", bottom: "soft" },
-            presentation: "formSheet",
-            sheetAllowedDetents: [0.85],
-            sheetGrabberVisible: true,
-          }}
-        />
+        <Stack.Screen name="share" options={formSheet([0.85])} />
+        <Stack.Screen name="plan-limits" options={formSheet([0.85])} />
+        <Stack.Screen name="message-actions" options={formSheet([0.6])} />
+        <Stack.Screen name="pinned-messages" options={formSheet([0.6, 0.85])} />
+        <Stack.Screen name="queued-messages" options={formSheet([0.85])} />
+        <Stack.Screen name="vault-request" options={formSheet([0.85])} />
+        <Stack.Screen name="extension-sign-in" options={formSheet([0.85])} />
+        <Stack.Screen name="turn-thinking" options={formSheet([0.85])} />
+        <Stack.Screen name="subagent" options={formSheet([0.85])} />
+        <Stack.Screen name="memory-changes" options={formSheet([0.85])} />
+        <Stack.Screen name="settings" options={formSheet([0.85])} />
       </Stack>
     </ChatNavigationGateContext>
   );

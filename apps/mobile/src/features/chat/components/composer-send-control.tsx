@@ -3,7 +3,14 @@ import ArrowUp from "lucide-react-native/icons/arrow-up";
 import AudioLines from "lucide-react-native/icons/audio-lines";
 import Square from "lucide-react-native/icons/square";
 import { type ReactNode, useEffect } from "react";
-import { StyleSheet, View, type ViewStyle } from "react-native";
+import {
+  type AccessibilityActionEvent,
+  type AccessibilityActionInfo,
+  type GestureResponderEvent,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from "react-native";
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { AnimatedPressable } from "@/shared/components/animated-pressable";
 import { useMotion } from "@/shared/lib/motion";
@@ -33,6 +40,10 @@ interface ComposerSendControlProps {
   accentGlyph: string;
   muted: ViewStyle["backgroundColor"];
   onPress: () => void;
+  onLongPress?: (event: GestureResponderEvent) => void;
+  delayLongPress?: number;
+  accessibilityActions?: AccessibilityActionInfo[];
+  onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
 }
 
 /**
@@ -51,6 +62,10 @@ export function ComposerSendControl({
   accentGlyph,
   muted,
   onPress,
+  onLongPress,
+  delayLongPress,
+  accessibilityActions,
+  onAccessibilityAction,
 }: ComposerSendControlProps) {
   const motion = useMotion();
   const send = useSharedValue(!spinner && mode === "send" ? 1 : 0);
@@ -86,9 +101,13 @@ export function ComposerSendControl({
       accessibilityLabel={label}
       accessibilityRole="button"
       accessibilityState={{ disabled: !ready, busy: spinner }}
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={onAccessibilityAction}
       disabled={!ready}
       className="size-10 items-center justify-center"
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={delayLongPress}
     >
       {/* Dim lives on this inner layer: the pressable's own opacity belongs to its press feedback. */}
       <View

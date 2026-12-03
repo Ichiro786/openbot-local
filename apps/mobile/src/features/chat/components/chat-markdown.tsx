@@ -81,6 +81,7 @@ import {
 } from "@/shared/lib/text-direction";
 import { useColorOSMotion } from "@/shared/motion/useColorOSMotion";
 import type { BubbleTone } from "../model/bubble-tone";
+import { closedChatChart, withChatChartTables } from "../model/chat-chart-table";
 import {
   parseFinishedChatMarkdown,
   parseInlineChatMarkdown,
@@ -367,7 +368,7 @@ function FileBadge({ name, color, soft }: { name: string; color: string; soft: s
           {badge}
         </Text>
       ) : (
-        <FileText size={11} color={color} strokeWidth={2} />
+        <FileText size={11} color={color} />
       )}
     </View>
   );
@@ -476,7 +477,6 @@ function SkillMention({ name, app, presentation }: { name: string; app: boolean;
       <Mark
         color={presentation.style.color === undefined ? undefined : String(presentation.style.color)}
         size={chip.mark - 2 * presentation.fontScale}
-        strokeWidth={2}
       />
       <Text style={chip.label}>{name}</Text>
     </View>
@@ -491,7 +491,6 @@ function TabMention({ id, name, presentation }: { id: string; name: string; pres
       <Globe
         color={presentation.style.color === undefined ? undefined : String(presentation.style.color)}
         size={chip.mark - 2 * presentation.fontScale}
-        strokeWidth={2}
       />
       <Text style={chip.label}>{name}</Text>
     </>
@@ -1301,9 +1300,9 @@ const MarkdownBlock = memo(function MarkdownBlock({
 const NO_AGENTS: readonly MobileAgent[] = [];
 
 export function chatMarkdownHasTable(body: string, finished: boolean): boolean {
-  if (!body.includes("|")) return false;
+  if (!body.includes("|") && !body.includes("chart")) return false;
   return (finished ? parseFinishedChatMarkdown(body) : parseStreamingChatMarkdown(body)).some(
-    (token) => token.type === "table",
+    (token) => token.type === "table" || closedChatChart(token) !== null,
   );
 }
 
@@ -1367,14 +1366,16 @@ export const ChatMarkdown = memo(function ChatMarkdown({
 }) {
   const textReveal = useMotionPreference("textReveal");
   const fontScale = useFontScale();
+  const { t, format } = useText();
   const tokens = useMemo(
     () =>
       inlineOnly
         ? parseInlineChatMarkdown(body)
-        : finished
-          ? parseFinishedChatMarkdown(body)
-          : parseStreamingChatMarkdown(body),
-    [body, finished, inlineOnly],
+        : withChatChartTables(
+            finished ? parseFinishedChatMarkdown(body) : parseStreamingChatMarkdown(body),
+            format.number,
+          ),
+    [body, finished, inlineOnly, format],
   );
   const reveal = useMemo(
     () => (finished ? finishedReplyReveal(tokens) : createReplyReveal(tokens)),
@@ -1385,7 +1386,6 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   const textColor = String(useCSSVariable("--openbot-text-primary"));
   const chipBackground = tone?.chip ?? withAlpha(textColor, "14");
   const codeColor = tone?.foreground ?? themeForeground;
-  const { t } = useText();
   const animateTail = (streaming || playing) && animationEnabled && textReveal;
   const colorOS = useColorOSMotion().enabled;
   const canvas = useThemeColor("background");

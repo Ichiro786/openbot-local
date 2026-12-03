@@ -1,7 +1,7 @@
 import type { BrowserViewContextMenu, BrowserViewInput } from "@openbot/contracts/team-protocol/browser-view-v1";
 import * as Clipboard from "expo-clipboard";
 import { GlassView } from "expo-glass-effect";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import ArrowLeft from "lucide-react-native/icons/arrow-left";
@@ -53,12 +53,22 @@ import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { useCloseScreen } from "@/shared/lib/use-close-screen";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
 import { BrowserHttpSignInCard } from "../components/browser-http-sign-in-card";
+import { BrowserKeyTarget, type BrowserKeyTargetHandle } from "../components/browser-key-target";
 import { BrowserLiveStage, type BrowserLiveStageHandle } from "../components/browser-live-stage";
 import { useBrowserFeature } from "../components/use-browser-feature";
 import { useBrowserLiveView } from "../components/use-browser-live-view";
 import { useBrowserLocationRequest } from "../components/use-browser-location-request";
 import { useUnseenBrowserTabs } from "../components/use-unseen-browser-tabs";
-import { namedKeyInputs, pasteInput, selectAllInputs, textChangeInputs, typedTextInputs } from "../model/browser-keys";
+import {
+  type HardwareKey,
+  hardwareClipboardAction,
+  hardwareKeyInputs,
+  namedKeyInputs,
+  pasteInput,
+  selectAllInputs,
+  textChangeInputs,
+  typedTextInputs,
+} from "../model/browser-keys";
 import { useProvideBrowserSheetControls } from "../model/browser-sheet-bridge";
 import { urlHost } from "../model/browser-tabs";
 import type { LiveViewMode } from "../model/live-view-gestures";
@@ -195,6 +205,8 @@ function BrowserView({
   const [mode, setMode] = useState<LiveViewMode>(rememberedMode);
   const stage = useRef<BrowserLiveStageHandle>(null);
   const keyboardField = useRef<TextInputInstance>(null);
+  const keyTarget = useRef<BrowserKeyTargetHandle>(null);
+  const screenFocused = useIsFocused();
   const typed = useRef("");
   const [keyboardShown, setKeyboardShown] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -237,6 +249,15 @@ function BrowserView({
   const ready = live.status.kind === "live";
   const sendKeys = (inputs: readonly BrowserViewInput[]) => {
     for (const input of inputs) live.send(input);
+  };
+
+  const captureHardwareKeys = () => {
+    void keyTarget.current?.capture().catch(() => undefined);
+  };
+
+  const sendFromPage = (input: BrowserViewInput) => {
+    if (input.type === "pointer" && input.action === "down" && !keyboardShown) captureHardwareKeys();
+    live.send(input);
   };
 
   const paste = async () => {
@@ -413,8 +434,18 @@ function BrowserView({
 
   const toggleKeyboard = () => {
     void haptics.impact("soft");
-    if (keyboardShown) keyboardField.current?.blur();
-    else keyboardField.current?.focus();
+    if (keyboardShown) {
+      keyboardField.current?.blur();
+      captureHardwareKeys();
+    } else keyboardField.current?.focus();
+  };
+
+  const typeHardwareKey = (key: HardwareKey) => {
+    if (!ready) return;
+    const clipboard = hardwareClipboardAction(key);
+    if (clipboard === "paste") void paste();
+    else if (clipboard === "copy" && support.clipboard) void copy();
+    else sendKeys(hardwareKeyInputs(key));
   };
 
   const options: MenuAction[] = [
@@ -535,7 +566,7 @@ function BrowserView({
             <Typography.Paragraph className="min-w-0 shrink" weight="semibold" numberOfLines={1}>
               {agent.name}
             </Typography.Paragraph>
-            <ChevronsUpDown color={iconColor} size={16} strokeWidth={2} />
+            <ChevronsUpDown color={iconColor} size={16} />
           </View>
         </GlassCapsule>
       </MenuView>
@@ -572,7 +603,7 @@ function BrowserView({
             cursor={live.cursor}
             mode={mode}
             drawnSequence={live.drawnSequence}
-            send={ready ? live.send : ignoreInput}
+            send={ready ? sendFromPage : ignoreInput}
             accessibilityLabel={t("mobile.browser.liveView", { title: tab?.title || agent.name })}
           />
           {pageMenu ? (
@@ -670,7 +701,7 @@ function BrowserView({
                 hidden={!showControls}
                 onPress={() => navigate("back")}
               >
-                <ChevronLeft color={iconColor} size={24} strokeWidth={2} style={MIRROR_IN_RTL} />
+                <ChevronLeft color={iconColor} size={24} style={MIRROR_IN_RTL} />
               </ChatGlassIconButton>
               <ChatGlassIconButton
                 accessibilityLabel={t("mobile.browser.nextPage")}
@@ -680,7 +711,7 @@ function BrowserView({
                 hidden={!showControls}
                 onPress={() => navigate("forward")}
               >
-                <ChevronRight color={iconColor} size={24} strokeWidth={2} style={MIRROR_IN_RTL} />
+                <ChevronRight color={iconColor} size={24} style={MIRROR_IN_RTL} />
               </ChatGlassIconButton>
               <HideableMenu hidden={!showControls}>
                 <MenuView
@@ -699,7 +730,7 @@ function BrowserView({
                       accessibilityLabel={t("mobile.browser.clipboard")}
                       className="flex-1 items-center justify-center"
                     >
-                      <ClipboardList color={iconColor} size={22} strokeWidth={2} />
+                      <ClipboardList color={iconColor} size={22} />
                     </View>
                   </GlassCircle>
                 </MenuView>
@@ -714,7 +745,7 @@ function BrowserView({
                 hidden={!showControls}
                 onPress={toggleKeyboard}
               >
-                <Keyboard color={iconColor} size={22} strokeWidth={2} />
+                <Keyboard color={iconColor} size={22} />
               </ChatGlassIconButton>
               <View>
                 <ChatGlassIconButton
@@ -758,7 +789,7 @@ function BrowserView({
                 }}
               >
                 <View className="flex-row items-center gap-2">
-                  <Plus color={iconColor} size={20} strokeWidth={2} />
+                  <Plus color={iconColor} size={20} />
                   <Typography.Paragraph weight="semibold">{t("mobile.browser.tabs.new")}</Typography.Paragraph>
                 </View>
               </ChatGlassButton>
@@ -800,7 +831,7 @@ function BrowserView({
             liquidGlassAvailable={liquidGlass}
             onPress={goBack}
           >
-            <ArrowLeft color={iconColor} size={24} strokeWidth={2} style={MIRROR_IN_RTL} />
+            <ArrowLeft color={iconColor} size={24} style={MIRROR_IN_RTL} />
           </ChatGlassIconButton>
           {titleView}
           <View className="flex-1" />
@@ -810,7 +841,7 @@ function BrowserView({
             liquidGlassAvailable={liquidGlass}
             onPress={openHelp}
           >
-            <CircleQuestionMark color={iconColor} size={24} strokeWidth={2} />
+            <CircleQuestionMark color={iconColor} size={24} />
           </ChatGlassIconButton>
           <MenuView
             actions={options}
@@ -824,13 +855,14 @@ function BrowserView({
                 accessibilityLabel={t("mobile.browser.options")}
                 className="flex-1 items-center justify-center"
               >
-                <Ellipsis color={iconColor} size={24} strokeWidth={2} />
+                <Ellipsis color={iconColor} size={24} />
               </View>
             </GlassCircle>
           </MenuView>
         </View>
       )}
 
+      <BrowserKeyTarget ref={keyTarget} enabled={canUseTab && screenFocused} onKey={typeHardwareKey} />
       <TextInput
         ref={keyboardField}
         accessibilityLabel={t("mobile.browser.keyboard.field")}
