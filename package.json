@@ -504,6 +504,7 @@
   },
   "patchedDependencies": {
     "lucide-solid@1.33.0": "patches/lucide-solid@1.33.0.patch",
+    "lucide-react-native@1.84.0": "patches/lucide-react-native@1.84.0.patch",
     "@kobalte/core@2.0.0-alpha.0": "patches/@kobalte%2Fcore@2.0.0-alpha.0.patch",
     "dmg-builder@26.18.0": "patches/dmg-builder@26.18.0.patch",
     "solid-sonner@0.3.2": "patches/solid-sonner@0.3.2.patch",
