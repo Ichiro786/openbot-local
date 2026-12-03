@@ -2,6 +2,7 @@
 
 - Import upstream mobile changes v0.82.0..v0.83.0 (1183 entries). The fork's look is unchanged: ColorOS toggle and frost, zoom open, predictive Back, avatars. Icon weight stays at strokeWidth 2.
 - versionName 1.4.16 / versionCode 10444.
+- Fix the Android build for the new browser-keys module: rename the view property `enabled` to `keysEnabled` because it clashes with the Android `View.setEnabled` method. The JavaScript prop name stays `enabled`.
 
 ### Added
 
