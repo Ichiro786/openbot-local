@@ -21,7 +21,7 @@ export function loadMotionPreferences(): Promise<void> {
   if (pendingMotion) return pendingMotion;
   pendingMotion = (async () => {
     try {
-      const stored = await SecureStore.getItemAsync(key);
+      const stored = SecureStore.getItem(key);
       if (!useMotionPreferences.getState().ready) useMotionPreferences.setState(decodeMotionPreferences(stored));
     } finally {
       useMotionPreferences.setState({ ready: true });

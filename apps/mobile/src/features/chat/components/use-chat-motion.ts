@@ -32,6 +32,7 @@ function afterLayout(): Promise<void> {
 const ANDROID_PLACE_FRAMES = 2;
 const ANDROID_PLACE_TIMEOUT_MS = 250;
 const KEYBOARD_SETTLE_MS = 450;
+const ARRIVAL_MEASURE_FRAMES = 30;
 
 const CATCH_UP_HOLD_MS = 1200;
 
@@ -339,7 +340,13 @@ export function useChatMotion(
     else done();
     return scroll;
   }, [ownGlide]);
+  const endSpace = useSharedValue(0);
   const [atLatest, setAtLatest] = useState(false);
+  const [atScrollEnd, setAtScrollEnd] = useState(false);
+  const [sendLanding, setSendLanding] = useState(false);
+  const landingSend = useRef(0);
+  const landedSend = useRef(0);
+  const atScrollEndNow = useRef(false);
   const atLatestNow = useRef(false);
   const [latestPlace, setLatestPlace] = useState<ChatLatestPlace>("latest");
   const sentLatestPlace = useSharedValue<ChatLatestPlace | null>(null);
@@ -360,6 +367,8 @@ export function useChatMotion(
   const sendScrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sendAfterKeyboard = useRef<(() => void) | null>(null);
   const sendGeneration = useRef(0);
+  const arrivalFrame = useRef<number | null>(null);
+  const arrivalScroll = useRef<Promise<void> | null>(null);
   const measurements = useRef({ viewport: 0, content: 0, composer: 0 });
   const [placedWithRows, setPlacedWithRows] = useState<boolean | null>(null);
   const listPlaced = !hasRows || placedWithRows === true;
@@ -464,6 +473,12 @@ export function useChatMotion(
     else setHistoryVisible(true);
   }, [revealed, zoomed]);
   const onListReady = useCallback((withRows: boolean) => setPlacedWithRows(withRows), []);
+  const onEndSpaceChange = useCallback((size: number) => endSpace.set(size), [endSpace]);
+  const updateAtScrollEnd = useCallback((atEnd: boolean) => {
+    atScrollEndNow.current = atEnd;
+    setAtScrollEnd(atEnd);
+    if (atEnd && landedSend.current === landingSend.current) setSendLanding(false);
+  }, []);
 
   useLayoutEffect(() => {
     if (holdOpening) heldOpening.current = true;
@@ -530,6 +545,7 @@ export function useChatMotion(
       if (glideTimer.current !== null) clearTimeout(glideTimer.current);
       sendAfterKeyboard.current = null;
       sendGeneration.current += 1;
+      if (arrivalFrame.current !== null) cancelAnimationFrame(arrivalFrame.current);
     },
     [],
   );
@@ -676,6 +692,11 @@ export function useChatMotion(
       pending.current = null;
       reveal();
       const animated = !send.first && send.fromLatest && !reducedMotion;
+      const landing = landingSend.current;
+      const landed = () => {
+        landedSend.current = landing;
+        if (atScrollEndNow.current && landingSend.current === landing) setSendLanding(false);
+      };
       if (sendScrollFrame.current !== null) cancelAnimationFrame(sendScrollFrame.current);
       if (animated) {
         // Build 11.2 (stutter on send): Send dismisses the keyboard, and the keyboard-aware list moves
@@ -705,7 +726,7 @@ export function useChatMotion(
         });
       } else {
         sendScrollFrame.current = null;
-        void list.scrollToEnd({ animated: false });
+        void list.scrollToEnd({ animated: false }).then(landed);
       }
       if (!send.first || info.anchorIndex === undefined) return;
       const m = measurements.current;
@@ -781,6 +802,19 @@ export function useChatMotion(
     },
   );
   useAnimatedReaction(
+    () =>
+      revealed.get() &&
+      chatContentIsVisible(
+        content.get(),
+        viewport.get(),
+        scrollOffset.get(),
+        Math.max(endSpace.get(), composerHeight.get() + Math.max(0, keyboardHeight.get() - keyboardOffset)),
+      ),
+    (atEnd, previous) => {
+      if (atEnd !== previous) scheduleOnRN(updateAtScrollEnd, atEnd);
+    },
+  );
+  useAnimatedReaction(
     () => scrollOffset.get(),
     (y) => {
       if (!revealed.get() || scrolledUp.get()) return;
@@ -838,6 +872,8 @@ export function useChatMotion(
     const baseline = current.current.lastUserId;
     const first = baseline === null;
     pending.current = { baseline, first, fromLatest: atLatestNow.current, pinned };
+    landingSend.current += 1;
+    setSendLanding(true);
     if (isAndroid && colorOS) {
       scrolledUp.set(false);
       lowestOffset.set(scrollOffset.get());
@@ -855,6 +891,7 @@ export function useChatMotion(
   const cancelSend = useCallback(() => {
     sendGeneration.current += 1;
     pending.current = null;
+    setSendLanding(false);
     if (sendScrollFrame.current !== null) cancelAnimationFrame(sendScrollFrame.current);
     sendScrollFrame.current = null;
     dropSendScroll();
@@ -963,6 +1000,47 @@ export function useChatMotion(
   const followsEnd =
     (requiredInputId !== null && keyboardLiftBehavior === "whenAtEnd") || openingFollowOn || pinnedToLatest;
   const followMode: "opening" | "reply" | null = openingFollowOn ? "opening" : followsEnd ? "reply" : null;
+  const followArrival = useCallback(
+    (firstNewId: string, afterOwnMessage: boolean) => {
+      if (arrivalFrame.current !== null) return;
+      const following = atLatestNow.current || arrivalScroll.current !== null;
+      if (!shown.current || pending.current || !followLatest.current || !following) return;
+      const startDrags = drags.current;
+      let frames = 0;
+      arrivalFrame.current = requestAnimationFrame(function place() {
+        arrivalFrame.current = null;
+        const list = listRef.current;
+        const state = list?.getState();
+        if (!list || !state || pending.current || !followLatest.current || drags.current !== startDrags) return;
+        const index = state.indexByKey(firstNewId);
+        if (index === undefined) return;
+        const arrivedSizes = state.data
+          .slice(index)
+          .map((_row, offset): number | undefined => state.sizeAtIndex(index + offset));
+        const measured = arrivedSizes.every((size) => size !== undefined);
+        frames += 1;
+        if (!measured && frames < ARRIVAL_MEASURE_FRAMES) {
+          arrivalFrame.current = requestAnimationFrame(place);
+          return;
+        }
+        const arrived = measured
+          ? arrivedSizes.reduce<number>((total, size) => total + (size ?? 0), 0)
+          : Number.POSITIVE_INFINITY;
+        const m = measurements.current;
+        const room = m.viewport - header - m.composer - Math.max(0, keyboardHeight.get() - keyboardOffset);
+        const animated = !reducedMotion;
+        if (arrived <= room) {
+          const scroll = list.scrollToEnd({ animated });
+          arrivalScroll.current = scroll;
+          const settle = () => {
+            if (arrivalScroll.current === scroll) arrivalScroll.current = null;
+          };
+          void scroll.then(settle, settle);
+        } else if (!afterOwnMessage) void list.scrollToIndex({ index, viewOffset: header + FOCUS_GAP, animated });
+      });
+    },
+    [header, keyboardHeight, keyboardOffset, reducedMotion],
+  );
 
   return useMemo(
     () => ({
@@ -971,6 +1049,7 @@ export function useChatMotion(
       startsAtEnd: !holdOpening,
       atLatest,
       latestPlace,
+      atBottom: atScrollEnd || (sendLanding && atLatest),
       userScrolled,
       historyVisible,
       responseVisible,
@@ -998,6 +1077,7 @@ export function useChatMotion(
       firstMessageStyle,
       responseStyle,
       onListReady,
+      onEndSpaceChange,
       onAnchorReady,
       onViewportLayout,
       onContentSizeChange,
@@ -1010,6 +1090,7 @@ export function useChatMotion(
       cancelSend,
       scrollToLatest,
       pinToLatest,
+      followArrival,
       openAt,
       returnToLatest,
       latestGeneration,
@@ -1019,6 +1100,8 @@ export function useChatMotion(
       holdOpening,
       atLatest,
       latestPlace,
+      atScrollEnd,
+      sendLanding,
       userScrolled,
       historyVisible,
       responseVisible,
@@ -1046,6 +1129,7 @@ export function useChatMotion(
       firstMessageStyle,
       responseStyle,
       onListReady,
+      onEndSpaceChange,
       onAnchorReady,
       onViewportLayout,
       onContentSizeChange,
@@ -1058,6 +1142,7 @@ export function useChatMotion(
       cancelSend,
       scrollToLatest,
       pinToLatest,
+      followArrival,
       openAt,
       returnToLatest,
       latestGeneration,

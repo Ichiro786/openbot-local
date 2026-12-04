@@ -26,7 +26,7 @@ import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { useBrowserFeature } from "@/features/browser/components/use-browser-feature";
 import { channelRecipient } from "@/features/channels/model/channel-draft";
 import type { ApprovalDecision } from "@/features/chat/components/chat-approval-card";
-import { ChatComposer, type MentionReference, type MentionSkill } from "@/features/chat/components/chat-composer";
+import type { MentionReference, MentionSkill } from "@/features/chat/components/chat-composer";
 import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat-end-pull";
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import { ChatHeader, colorOSChatHeaderShown } from "@/features/chat/components/chat-header";
@@ -34,6 +34,7 @@ import { ChatMessageList, ChatOpeningSkeleton } from "@/features/chat/components
 import { ChatSyncStatus } from "@/features/chat/components/chat-sync-status";
 import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import type { ComposerContextMeter } from "@/features/chat/components/composer-context-ring";
+import { DraftedChatComposer } from "@/features/chat/components/drafted-chat-composer";
 import { useChatAttachments } from "@/features/chat/components/use-chat-attachments";
 import { useChatMotion } from "@/features/chat/components/use-chat-motion";
 import type { QuestionPromptController } from "@/features/chat/components/use-question-prompt";
@@ -93,7 +94,7 @@ import { colorOSMotionEnabled, useColorOSMotion } from "@/shared/motion/useColor
 import { chatShowsLatestButton } from "../model/chat-layout";
 import { mentionDraft } from "../model/chat-mentions";
 import type { ChatTarget } from "../model/chat-target";
-import { getComposerDraft, useComposerDraft } from "../model/composer-drafts";
+import { getComposerDraft, useComposerDraftSetter } from "../model/composer-drafts";
 import {
   deleteComposerFiles,
   takeComposerFocus,
@@ -393,11 +394,10 @@ export function ChatView({
     () => ({ kind: target.kind, serverId: target.serverId, id: target.id }),
     [target.kind, target.serverId, target.id],
   );
-  const [sharedDraft, setSharedDraft] = useComposerDraft(draftChat);
+  const setSharedDraft = useComposerDraftSetter(draftChat);
   const editedMessages = useRef(new Set<string>());
   const [editDraft, setEditDraft] = useState<string | null>(null);
   const draftBeforeEdit = useRef("");
-  const draft = editDraft ?? sharedDraft;
   const setDraft = useCallback(
     (value: SetStateAction<string>) => {
       if (!editedMessages.current.size) return setSharedDraft(value);
@@ -724,7 +724,7 @@ export function ChatView({
   const dictation = useComposerDictation({
     enabled: isFocused && serverOnline && canSend && !readOnly && !notice,
     focused: isFocused,
-    draft,
+    readDraft: () => editDraft ?? getComposerDraft(draftChat),
     onDraft: setDraft,
   });
   const writable = canSend && !readOnly && !notice;
@@ -1555,7 +1555,9 @@ export function ChatView({
                     />
                   </View>
                 ) : (
-                  <ChatComposer
+                  <DraftedChatComposer
+                    draftChat={draftChat}
+                    editDraft={editDraft}
                     sendRetryVersion={sendRetryVersion}
                     replyTarget={replyTarget}
                     replyFocusVersion={replyFocusVersion}
@@ -1584,7 +1586,6 @@ export function ChatView({
                     heightLive={motion.composerSlotLive}
                     heightTarget={motion.composerSlotTarget}
                     attachments={attachments}
-                    draft={draft}
                     fallbackBackground={fieldBackground}
                     foreground={foreground}
                     liquidGlassAvailable={liquidGlassAvailable}

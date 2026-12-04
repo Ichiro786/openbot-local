@@ -18,7 +18,7 @@ export function loadAppearance(): Promise<void> {
   if (pendingAppearance) return pendingAppearance;
   pendingAppearance = (async () => {
     try {
-      const stored = await SecureStore.getItemAsync(key);
+      const stored = SecureStore.getItem(key);
       const value = stored === "light" || stored === "dark" ? stored : "system";
       Uniwind.setTheme(value);
       useAppearance.setState({ value });
