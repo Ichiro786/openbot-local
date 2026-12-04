@@ -89,12 +89,13 @@ export function GlassCapsule({
     >
       {isAndroid && !liquidGlass ? (
         <>
-          {ANDROID_BLUR && blurTarget ? (
+          {ANDROID_BLUR && blurTarget?.current ? (
             <BlurView
               blurTarget={blurTarget}
               blurMethod={blurs ? "dimezisBlurViewSdk31Plus" : "none"}
-              intensity={BLUR_RADIUS}
-              blurReductionFactor={4}
+              intensity={frost ? 36 : BLUR_RADIUS}
+              blurReductionFactor={frost ? 3 : 4}
+              blurRegion={frost}
               tint={theme === "dark" ? "dark" : "light"}
               style={StyleSheet.absoluteFill}
             />

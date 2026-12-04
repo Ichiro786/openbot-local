@@ -18,10 +18,10 @@ import { useUniwind } from "uniwind";
 import { AndroidStackBackButton } from "@/shared/components/android-header-button";
 import { ANDROID_BLUR } from "@/shared/components/glass-capsule";
 import { useBlurBudget } from "@/shared/glass/blurBudget";
-import { useEdgeMaskWidth } from "@/shared/lib/edge-mask-width";
 import { typeScale } from "@/shared/lib/type-scale";
 import { useScreenFocusedWhile } from "@/shared/lib/use-screen-focused-while";
 import { useBlurLive } from "@/shared/motion/useBlurLive";
+import { useColorOSMotion } from "@/shared/motion/useColorOSMotion";
 
 const BLUR_INTENSITY = 24;
 const SURFACE_OPACITY = 0.32;
@@ -106,8 +106,8 @@ export function AndroidHeaderBlur({
   progress?: SharedValue<number>;
   paused?: boolean;
 }) {
-  const maskWidth = useEdgeMaskWidth();
   const { theme } = useUniwind();
+  const colorOS = useColorOSMotion().enabled;
   const focused = useScreenFocusedWhile(true);
   const fullBar = useSharedValue(1);
   const shown = progress ?? fullBar;
@@ -144,16 +144,20 @@ export function AndroidHeaderBlur({
           </Svg>
         }
       >
-        <BlurView
-          blurTarget={target}
-          blurMethod={running ? "dimezisBlurViewSdk31Plus" : "none"}
-          intensity={BLUR_INTENSITY}
-          tint={theme === "dark" ? "dark" : "light"}
-          style={[StyleSheet.absoluteFill, { opacity: live ? 1 : 0 }]}
-        />
+        {target.current ? (
+          <BlurView
+            blurTarget={target}
+            blurMethod={running ? "dimezisBlurViewSdk31Plus" : "none"}
+            intensity={colorOS ? 34 : BLUR_INTENSITY}
+            blurReductionFactor={colorOS ? 3 : 4}
+            blurRegion={colorOS}
+            tint={theme === "dark" ? "dark" : "light"}
+            style={[StyleSheet.absoluteFill, { opacity: live ? 1 : 0 }]}
+          />
+        ) : null}
         <View
           className={surface === "sheet" ? "bg-sheet" : "bg-background"}
-          style={[StyleSheet.absoluteFill, { opacity: live ? SURFACE_OPACITY : 1 }]}
+          style={[StyleSheet.absoluteFill, { opacity: live ? (colorOS ? 0.14 : SURFACE_OPACITY) : 1 }]}
         />
       </MaskedView>
     </Animated.View>

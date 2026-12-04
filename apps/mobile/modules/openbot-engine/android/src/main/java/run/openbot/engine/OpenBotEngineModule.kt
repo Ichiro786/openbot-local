@@ -207,7 +207,10 @@ class OpenBotEngineModule : Module() {
     /** Deletes the payload so the next start() downloads it again. Stops the engine first. */
     AsyncFunction("reset") Coroutine { ->
       EngineService.send(context, EngineService.ACTION_STOP)
-      kotlinx.coroutines.delay(1500)
+      val deadline = android.os.SystemClock.elapsedRealtime() + 8000L
+      while (EngineService.isRunning && android.os.SystemClock.elapsedRealtime() < deadline) {
+        kotlinx.coroutines.delay(150)
+      }
       EngineInstaller(context).uninstall()
       EngineLog.get(context).system("Payload removed")
     }

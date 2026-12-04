@@ -13,7 +13,7 @@ import { useColorOSMotion } from "@/shared/motion/useColorOSMotion";
 export const ChatNavigationGateContext = createContext<ReturnType<typeof createChatNavigationGate> | null>(null);
 
 let lastZoomTapAt = 0;
-const ZOOM_TAP_GUARD_MS = 500;
+const ZOOM_TAP_GUARD_MS = 250;
 
 export function ChatLinkPressable({
   chatId,
@@ -50,9 +50,16 @@ export function ChatLinkPressable({
   }, []);
   // Build 14: the chat grows out of this element and shrinks back into it (re-found by the chat's id).
   const element = useRef<ViewInstance>(null);
+  const cachedOrigin = useRef<ZoomOrigin | null>(null);
   const window = useWindowDimensions();
   const measure = useRef((done: (rect: ZoomOrigin) => void) => {
-    element.current?.measureInWindow((x, y, width, height) => done({ x, y, width, height }));
+    element.current?.measureInWindow((x, y, width, height) => {
+      if (width > 0 && height > 0) {
+        const rect = { x, y, width, height };
+        cachedOrigin.current = rect;
+        done(rect);
+      }
+    });
   }).current;
   useEffect(() => {
     if (!zoom || !chatId) return;
@@ -64,6 +71,7 @@ export function ChatLinkPressable({
       {...props}
       ref={element}
       onPressIn={(event) => {
+        if (zoom) measure(() => undefined);
         if (chatId && prefetchServerId && !conversationStore.isUpToDate(chatId))
           void loadConversation(chatId, prefetchServerId).catch(() => undefined);
         onPressIn?.(event);
@@ -96,7 +104,9 @@ export function ChatLinkPressable({
         // The chat grows from the tapped element (LiveZoomScreen): until it is measured (synchronous on
         // the new architecture), a full-width strip at the tap.
         const { pageY, locationY } = event.nativeEvent;
-        const origin: ZoomOrigin = { x: 0, y: pageY - locationY, width: window.width, height: 72 };
+        const origin: ZoomOrigin = cachedOrigin.current
+          ? { ...cachedOrigin.current }
+          : { x: 0, y: pageY - locationY, width: window.width, height: 72 };
         armLiveZoom(origin, chatId, measure);
         measure((rect) => Object.assign(origin, rect));
         go();

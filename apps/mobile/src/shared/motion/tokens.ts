@@ -91,11 +91,11 @@ export const edges = {
    * Build 9 home edge (one masked BlurView, spec §1e: blur ramps from 0 over the zone). expo-blur
    * intensity on a 1/4-size image, like the search pill (24).
    */
-  homeIntensity: 22,
+  homeIntensity: 32,
   /** The zone rises this far above the top of the search pill. */
   homeRise: 72,
   /** Background-colour scrim at the bottom edge (0 at the zone top), for text over the blur. */
-  homeScrim: 0.5,
+  homeScrim: 0.22,
   /** Opacity in/out when the blur pauses (search open, home moving). */
   homeFadeMs: 180,
 } as const;
@@ -103,8 +103,8 @@ export const edges = {
 /** Build 9 search pill frost (spec §1: tint over blur, 1 px rim white 10–12 % top, ~6 % sides). */
 export const pill = {
   /** Lighter than the chrome fill (0.62 dark / 0.55 light) so colours behind show through. */
-  fillDark: "rgba(22, 22, 24, 0.34)",
-  fillLight: "rgba(255, 255, 255, 0.42)",
+  fillDark: "rgba(18, 18, 22, 0.18)",
+  fillLight: "rgba(255, 255, 255, 0.28)",
   rimTopDark: 0.22,
   rimBottomDark: 0.05,
   rimTopLight: 0.7,
@@ -119,10 +119,10 @@ export const pill = {
  * text keeps its contrast over busy messages (pill 0.34 / 0.42 → 0.56 / 0.64), the same rim.
  */
 export const composerFrost = {
-  fillDark: "rgba(22, 22, 24, 0.56)",
-  fillLight: "rgba(255, 255, 255, 0.64)",
+  fillDark: "rgba(18, 18, 22, 0.24)",
+  fillLight: "rgba(255, 255, 255, 0.34)",
   /** expo-blur intensity, as the home pill (24). */
-  intensity: 24,
+  intensity: 36,
   fadeInMs: 180,
 } as const;
 

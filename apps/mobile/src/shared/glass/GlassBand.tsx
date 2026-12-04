@@ -9,14 +9,14 @@ import { ANDROID_BLUR } from "@/shared/components/glass-capsule";
 import { useBlurLive } from "@/shared/motion/useBlurLive";
 import { useBlurBudget } from "./blurBudget";
 
-const INTENSITY = 24;
-const REDUCTION = 4;
+const INTENSITY = 34;
+const REDUCTION = 3;
 /**
  * The dim at the top of the band, fading out with the blur. Build 11.3 (Syed): neutral black, never a
  * theme or agent colour, so the frost adds no tint of its own.
  */
-const DIM_DARK = 0.16;
-const DIM_LIGHT = 0.06;
+const DIM_DARK = 0.06;
+const DIM_LIGHT = 0.02;
 const STEPS = 24;
 /**
  * Build 14 (Syed's phone, build 12 videos: the frost snapped on ~400 ms after the chat opened): while the

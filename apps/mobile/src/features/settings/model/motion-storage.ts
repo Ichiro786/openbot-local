@@ -14,14 +14,21 @@ function storedValue(): string {
   return JSON.stringify(Object.fromEntries(MOTION_PREFERENCE_NAMES.map((name) => [name, state[name]])));
 }
 
-export async function loadMotionPreferences(): Promise<void> {
-  if (useMotionPreferences.getState().ready) return;
-  try {
-    const stored = await SecureStore.getItemAsync(key);
-    if (!useMotionPreferences.getState().ready) useMotionPreferences.setState(decodeMotionPreferences(stored));
-  } finally {
-    useMotionPreferences.setState({ ready: true });
-  }
+let pendingMotion: Promise<void> | null = null;
+
+export function loadMotionPreferences(): Promise<void> {
+  if (useMotionPreferences.getState().ready) return Promise.resolve();
+  if (pendingMotion) return pendingMotion;
+  pendingMotion = (async () => {
+    try {
+      const stored = await SecureStore.getItemAsync(key);
+      if (!useMotionPreferences.getState().ready) useMotionPreferences.setState(decodeMotionPreferences(stored));
+    } finally {
+      useMotionPreferences.setState({ ready: true });
+      pendingMotion = null;
+    }
+  })();
+  return pendingMotion;
 }
 
 const write = writesInOrder(key);

@@ -127,9 +127,9 @@ const SEPARATOR = 9;
 const TITLE_HEIGHT = 30;
 const EDGE = 12;
 /** Frost: a 32 dp-ish blur of the target under a lighter tint than the solid card. */
-const FROST_INTENSITY = 32;
-const FROST_TINT_TOP = 0.56;
-const FROST_TINT_BOTTOM = 0.8;
+const FROST_INTENSITY = 44;
+const FROST_TINT_TOP = 0.18;
+const FROST_TINT_BOTTOM = 0.3;
 /** The longest a closing menu may stay mounted, whatever happens to its animation callback. */
 const CLOSE_SAFETY_MS = 400;
 
@@ -216,11 +216,11 @@ export function whenGlassMenuGone(run: () => void): void {
 
 /** Closes the menu with this key at once, without an action (its opener unmounted). */
 export function closeGlassMenu(key: number): void {
-  // Its opener is gone: an action that was chosen but has not run yet must not run either.
   cancelled.add(key);
+  setTimeout(() => cancelled.delete(key), CLOSE_SAFETY_MS + 100);
   const request = useGlassMenuStore.getState().request;
   if (request?.key !== key) return;
-  useGlassMenuStore.setState({ request: null });
+  useGlassMenuStore.setState({ request: null, frosted: false });
   request.onClose(false);
 }
 
@@ -335,8 +335,11 @@ function GlassMenuOverlay({
   const [frost] = useState<RefObject<ViewInstance | null> | null>(() => (ANDROID_BLUR ? currentFrostTarget() : null));
   useEffect(() => {
     useGlassMenuStore.setState({ frosted: Boolean(frost) });
-    return () => useGlassMenuStore.setState({ frosted: false });
-  }, [frost]);
+    return () => {
+      const current = useGlassMenuStore.getState().request;
+      if (!current || current.key === request.key) useGlassMenuStore.setState({ frosted: false });
+    };
+  }, [frost, request.key]);
 
   // The sub-menu on screen, and the rows of that level.
   const [path, setPath] = useState<number[]>([]);
@@ -902,7 +905,8 @@ function GlassFill({
           blurTarget={frost}
           blurMethod="dimezisBlurViewSdk31Plus"
           intensity={FROST_INTENSITY}
-          blurReductionFactor={4}
+          blurReductionFactor={3}
+          blurRegion
           tint={dark ? "dark" : "light"}
           style={StyleSheet.absoluteFill}
         />

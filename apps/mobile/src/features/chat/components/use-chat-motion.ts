@@ -274,6 +274,8 @@ export function useChatMotion(
    * keyboard instead of after it; the settled event corrects the height. No keyboard within
    * ANTICIPATE_WAIT_MS (a hardware keyboard) lowers it again.
    */
+  const anticipateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const glideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const anticipateKeyboard = useCallback(() => {
     if (!fallback.get() || keyboardHeight.get() > 0) return;
     const height = lastKeyboardHeight.get();
@@ -283,7 +285,9 @@ export function useChatMotion(
     const timing = { duration: ANTICIPATE_MS, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System };
     keyboardHeight.set(withTiming(height, timing));
     keyboardProgress.set(withTiming(1, timing));
-    setTimeout(() => {
+    if (anticipateTimer.current !== null) clearTimeout(anticipateTimer.current);
+    anticipateTimer.current = setTimeout(() => {
+      anticipateTimer.current = null;
       if (keyboardEvents.get() !== events) return;
       keyboardDismissed.set(true);
       keyboardHeight.set(withTiming(0, timing));
@@ -320,9 +324,16 @@ export function useChatMotion(
     const glide = ownGlides.current;
     ownGlide.set(true);
     const done = () => {
-      if (glide === ownGlides.current) ownGlide.set(false);
+      if (glide === ownGlides.current) {
+        if (glideTimer.current !== null) {
+          clearTimeout(glideTimer.current);
+          glideTimer.current = null;
+        }
+        ownGlide.set(false);
+      }
     };
-    setTimeout(done, OWN_GLIDE_CAP_MS);
+    if (glideTimer.current !== null) clearTimeout(glideTimer.current);
+    glideTimer.current = setTimeout(done, OWN_GLIDE_CAP_MS);
     const scroll = listRef.current?.scrollToEnd({ animated: true });
     if (scroll) void scroll.then(done, done);
     else done();
@@ -515,6 +526,8 @@ export function useChatMotion(
       if (requiredInputFrame.current !== null) cancelAnimationFrame(requiredInputFrame.current);
       if (sendScrollFrame.current !== null) cancelAnimationFrame(sendScrollFrame.current);
       if (sendScrollTimer.current !== null) clearTimeout(sendScrollTimer.current);
+      if (anticipateTimer.current !== null) clearTimeout(anticipateTimer.current);
+      if (glideTimer.current !== null) clearTimeout(glideTimer.current);
       sendAfterKeyboard.current = null;
       sendGeneration.current += 1;
     },
