@@ -90,7 +90,7 @@ new file mode 100644
 index 0000000..95a96a3
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/blur/RegionBlurController.java
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,282 @@
 +// In expo/modules/blur/ on disk only because bun 1.4.2 cannot create a folder when it applies a patch;
 +// it is in BlurView's package for its package-private members (BlurView.blurController, BlurTarget.renderNode).
 +package eightbitlab.com.blurview;
@@ -176,7 +176,7 @@ index 0000000..95a96a3
 +        }
 +        view.blurController.destroy();
 +        RegionBlurController controller =
-+                new RegionBlurController(view, target, Color.TRANSPARENT, BlurController.DEFAULT_SCALE_FACTOR, true);
++                new RegionBlurController(view, target, Color.TRANSPARENT, BlurController.DEFAULT_SCALE_FACTOR, false);
 +        view.blurController = controller;
 +        return controller;
 +    }
@@ -245,9 +245,6 @@ index 0000000..95a96a3
 +        if (applyNoise) {
 +            Noise.apply(canvas, blurView.getContext(), blurView.getWidth(), blurView.getHeight());
 +        }
-+        if (overlayColor != Color.TRANSPARENT) {
-+            canvas.drawColor(overlayColor);
-+        }
 +    }
 +
 +    private static int clamp(int value, int max) {
@@ -299,9 +296,6 @@ index 0000000..95a96a3
 +        canvas.restore();
 +        if (applyNoise) {
 +            Noise.apply(canvas, blurView.getContext(), blurView.getWidth(), blurView.getHeight());
-+        }
-+        if (overlayColor != Color.TRANSPARENT) {
-+            canvas.drawColor(overlayColor);
 +        }
 +    }
 +

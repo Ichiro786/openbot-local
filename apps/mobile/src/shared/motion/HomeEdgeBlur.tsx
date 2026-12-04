@@ -101,14 +101,17 @@ export const HomeEdgeBlur = memo(function HomeEdgeBlur({
           </Svg>
         }
       >
-        <BlurView
-          blurTarget={target}
-          blurMethod={running ? "dimezisBlurViewSdk31Plus" : "none"}
-          intensity={edges.homeIntensity}
-          blurReductionFactor={4}
-          tint={dark ? "dark" : "light"}
-          style={[StyleSheet.absoluteFill, { opacity: live ? 1 : 0 }]}
-        />
+        {target.current ? (
+          <BlurView
+            blurTarget={target}
+            blurMethod={running ? "dimezisBlurViewSdk31Plus" : "none"}
+            intensity={edges.homeIntensity}
+            blurReductionFactor={3}
+            blurRegion
+            tint={dark ? "dark" : "light"}
+            style={[StyleSheet.absoluteFill, { opacity: live ? 1 : 0 }]}
+          />
+        ) : null}
       </MaskedView>
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
         <Defs>

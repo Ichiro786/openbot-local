@@ -17,6 +17,7 @@ import { useReducedTransparency } from "@/shared/lib/use-reduced-transparency";
 import { currentFrostTarget } from "@/shared/motion/frostTarget";
 import { dismissActiveGlassMenu } from "@/shared/motion/GlassMenu";
 import { addChatBackListener } from "@/shared/motion/predictiveBack";
+import { composerFrost } from "@/shared/motion/tokens";
 import { useBlurLive } from "@/shared/motion/useBlurLive";
 import { useColorOSMotion } from "@/shared/motion/useColorOSMotion";
 
@@ -35,7 +36,7 @@ function AppDialog({ request }: { request: AppDialogRequest }) {
   const foreground = String(useThemeColor("foreground"));
   const muted = String(useThemeColor("muted"));
   const surface = String(useCSSVariable("--openbot-bg-sheet"));
-  const frostFill = String(useCSSVariable("--openbot-bg-chrome-blur"));
+  const frostFill = dark ? composerFrost.fillDark : composerFrost.fillLight;
   const reducedTransparency = useReducedTransparency();
   const { height } = useWindowDimensions();
   const [target] = useState(currentFrostTarget);
@@ -101,7 +102,7 @@ function AppDialog({ request }: { request: AppDialogRequest }) {
     if (closing) return null;
     const buttons = request.buttons.map((button, index) => (
       <TextButton
-        key={index}
+        key={button.text ?? "close"}
         onClick={() => choose(index)}
         colors={button.style === "destructive" ? { contentColor: danger } : undefined}
       >
@@ -167,8 +168,8 @@ function AppDialog({ request }: { request: AppDialogRequest }) {
                   blurTarget={target}
                   blurMethod={live ? "dimezisBlurViewSdk31Plus" : "none"}
                   blurRegion
-                  intensity={32}
-                  blurReductionFactor={4}
+                  intensity={44}
+                  blurReductionFactor={3}
                   tint={dark ? "dark" : "light"}
                   style={StyleSheet.absoluteFill}
                 />
@@ -185,7 +186,7 @@ function AppDialog({ request }: { request: AppDialogRequest }) {
           </ScrollView>
           <View className="gap-2">
             {request.buttons.map((button, index) => (
-              <Button key={index} variant="ghost" isDisabled={closing} onPress={() => choose(index)}>
+              <Button key={button.text ?? "close"} variant="ghost" isDisabled={closing} onPress={() => choose(index)}>
                 <Button.Label className={button.style === "destructive" ? "text-danger-text" : undefined}>
                   {button.text ?? t("common.close")}
                 </Button.Label>

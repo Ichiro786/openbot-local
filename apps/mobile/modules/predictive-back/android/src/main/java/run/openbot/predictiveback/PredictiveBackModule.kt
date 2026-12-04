@@ -38,6 +38,8 @@ class PredictiveBackModule : Module() {
         if (owner !== activity) {
           callback = null
           owner = activity
+          gesture = false
+          wanted = false
           installReactBack(activity)
         }
         val current = callback ?: object : OnBackPressedCallback(false) {
@@ -93,9 +95,16 @@ class PredictiveBackModule : Module() {
     }
 
     OnDestroy {
-      callback?.remove()
+      val oldCallback = callback
+      val oldOwner = owner
       callback = null
       owner = null
+      gesture = false
+      wanted = false
+      if (oldCallback != null) {
+        if (oldOwner != null) oldOwner.runOnUiThread { oldCallback.remove() }
+        else oldCallback.remove()
+      }
     }
   }
 

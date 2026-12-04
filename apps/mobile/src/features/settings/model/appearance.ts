@@ -11,15 +11,23 @@ export const useAppearance = create<{ value: Appearance; ready: boolean; saving:
   saving: false,
 }));
 
-export async function loadAppearance(): Promise<void> {
-  try {
-    const stored = await SecureStore.getItemAsync(key);
-    const value = stored === "light" || stored === "dark" ? stored : "system";
-    Uniwind.setTheme(value);
-    useAppearance.setState({ value });
-  } finally {
-    useAppearance.setState({ ready: true });
-  }
+let pendingAppearance: Promise<void> | null = null;
+
+export function loadAppearance(): Promise<void> {
+  if (useAppearance.getState().ready) return Promise.resolve();
+  if (pendingAppearance) return pendingAppearance;
+  pendingAppearance = (async () => {
+    try {
+      const stored = await SecureStore.getItemAsync(key);
+      const value = stored === "light" || stored === "dark" ? stored : "system";
+      Uniwind.setTheme(value);
+      useAppearance.setState({ value });
+    } finally {
+      useAppearance.setState({ ready: true });
+      pendingAppearance = null;
+    }
+  })();
+  return pendingAppearance;
 }
 
 export async function saveAppearance(value: Appearance): Promise<void> {

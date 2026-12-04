@@ -143,20 +143,27 @@ export function applyThemeStyle(): void {
   setLiveUpdateAccent(dynamic?.live ?? null);
 }
 
-export async function loadThemeStyle(): Promise<void> {
-  if (useThemeStyle.getState().ready) return;
-  try {
-    const [amoled, dynamicColor] = await Promise.all([
-      SecureStore.getItemAsync(amoledKey),
-      SecureStore.getItemAsync(dynamicKey),
-    ]);
-    if (!useThemeStyle.getState().ready) {
-      useThemeStyle.setState({ amoled: amoled === "true", dynamicColor: dynamicColor === "true" });
+let pendingThemeStyle: Promise<void> | null = null;
+
+export function loadThemeStyle(): Promise<void> {
+  if (useThemeStyle.getState().ready) return Promise.resolve();
+  if (pendingThemeStyle) return pendingThemeStyle;
+  pendingThemeStyle = (async () => {
+    try {
+      const [amoled, dynamicColor] = await Promise.all([
+        SecureStore.getItemAsync(amoledKey),
+        SecureStore.getItemAsync(dynamicKey),
+      ]);
+      if (!useThemeStyle.getState().ready) {
+        useThemeStyle.setState({ amoled: amoled === "true", dynamicColor: dynamicColor === "true" });
+      }
+    } finally {
+      useThemeStyle.setState({ ready: true });
+      applyThemeStyle();
+      pendingThemeStyle = null;
     }
-  } finally {
-    useThemeStyle.setState({ ready: true });
-    applyThemeStyle();
-  }
+  })();
+  return pendingThemeStyle;
 }
 
 export async function saveThemeStyle(change: { amoled?: boolean; dynamicColor?: boolean }): Promise<void> {

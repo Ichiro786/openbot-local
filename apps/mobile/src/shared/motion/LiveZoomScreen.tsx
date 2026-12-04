@@ -52,8 +52,9 @@ import { useColorOSMotion } from "./useColorOSMotion";
  * two nested translated views (top edge, bottom edge) under one scale: transforms only, on the UI
  * thread, no layout per frame. The curve is critically damped (no overshoot, a gentle first frame).
  */
-const OPEN_MS = 300;
-const CLOSE_MS = 300;
+const OPEN_MS = 250;
+const CLOSE_MS = 240;
+const CLOSE_EASE = Easing.out(Easing.cubic);
 const MORPH_AVATAR_BASE = 128;
 /** Critical damping: 1 - (1 + kt)e^(-kt), normalised to reach 1 at t = 1 (k = 7.4: within 0.5 % at ~0.7). */
 const CRIT_K = 5.4;
@@ -74,8 +75,8 @@ function critInverse(value: number): number {
   return (low + high) / 2;
 }
 /** The chat fades in over the card's opaque surface from this share of the clock, over this share. */
-const CONTENT_FADE_FROM = 0.75;
-const CONTENT_FADE_SHARE = 0.25;
+const CONTENT_FADE_FROM = 0.35;
+const CONTENT_FADE_SHARE = 0.45;
 /**
  * The open clock advances at most this much per drawn frame: a slow frame (the chat's mount, a busy
  * render thread) never skips the open, so its first drawn frame is the start and every frame moves.
@@ -283,12 +284,11 @@ function useLiveZoomMotion(
       const from = closing.get() > 0 ? visible.get() : Math.min(1, Math.max(0.05, crit(visible.get())));
       closing.set(1);
       visible.set(from);
-      const duration = Math.max(120, CLOSE_MS * from);
-      if (gesture.get() > 0)
-        gesture.set(withTiming(0, { duration: Math.min(140, duration), easing: Easing.out(Easing.cubic) }));
+      const duration = Math.max(110, CLOSE_MS * from);
+      if (gesture.get() > 0) gesture.set(withTiming(0, { duration, easing: CLOSE_EASE }));
       const done = api.closed;
       visible.set(
-        withTiming(0, { duration, easing: crit }, (finished) => {
+        withTiming(0, { duration, easing: CLOSE_EASE }, (finished) => {
           if (finished) scheduleOnRN(done);
         }),
       );
@@ -617,7 +617,7 @@ function LiveZoomFrame({
             ) : null}
           </Animated.View>
         </Animated.View>
-        {agent ? (
+        {agent && !settled ? (
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.blobOverlay, blobAvatarStyle]}>
             <BloubAvatar
               agentId={agent.id}

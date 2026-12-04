@@ -68,9 +68,9 @@ import { supertonicModel } from "@/features/voice/model/supertonic-model";
 import { loadVoiceServer } from "@/features/voice/model/voice-server";
 import { loadVoiceSettings } from "@/features/voice/model/voice-settings";
 import { installWatch, resetWatch } from "@/features/watch/watch-native";
+import { resetWidgets } from "@/features/widgets/widget-sync";
 import { AppDialogBackground } from "@/shared/components/app-dialog-background";
 import { AppDialogHost } from "@/shared/components/app-dialog-host";
-import { resetWidgets } from "@/features/widgets/widget-sync";
 import { AppLoadingOverlayProvider, useAppLoadingOverlay } from "@/shared/components/app-loading-overlay";
 import { useBloubColors } from "@/shared/components/bloub-stage/bloub-look";
 import { BloubStage } from "@/shared/components/bloub-stage/bloub-stage";
@@ -267,9 +267,14 @@ export default function RootLayout() {
   }, [canvas]);
   useEffect(() => {
     let started = false;
+    let deferredFrame: number | null = null;
+    let deferredTimer: ReturnType<typeof setTimeout> | null = null;
     const loadSettings = async () => {
       if (started) return;
       started = true;
+      // OpenBot Local: start the on-device engine (first launch unpacks the bundled payload).
+      // Android starts a foreground service, so this waits until the app is in the foreground.
+      installLocalEngine();
       const firstScreen = [
         loadAppearance(),
         loadThemeStyle(),
@@ -287,22 +292,25 @@ export default function RootLayout() {
       const appLanguage = loadAppLanguage().catch(() => undefined);
       void appLanguage.then(() => offerLayoutRestart(splashColor.current, () => undefined));
       await Promise.allSettled([...firstScreen, appLanguage, loadOnboardingProgress()]);
-      void loadHapticsPreference().catch(() => undefined);
-      void loadLargeFilePreference().catch(() => undefined);
-      void loadPhotoQualityPreference().catch(() => undefined);
-      void loadFullScreenCameraPreference().catch(() => undefined);
-      void loadChatSwipePreference().catch(() => undefined);
-      void loadChatPullPreference().catch(() => undefined);
-      void loadLiveActivitiesPreference().catch(() => undefined);
-      void loadPushNotificationPreference().catch(() => undefined);
-      void loadDictationLanguage().catch(() => undefined);
-      void loadVoiceSettings().catch(() => undefined);
-      void loadVoiceServer().catch(() => undefined);
-      supertonicModel.check();
-      checkRecognitionModels();
-      // OpenBot Local: start the on-device engine (first launch unpacks the bundled payload).
-      // Android starts a foreground service, so this waits until the app is in the foreground.
-      installLocalEngine();
+      deferredFrame = requestAnimationFrame(() => {
+        deferredFrame = null;
+        deferredTimer = setTimeout(() => {
+          deferredTimer = null;
+          void loadHapticsPreference().catch(() => undefined);
+          void loadLargeFilePreference().catch(() => undefined);
+          void loadPhotoQualityPreference().catch(() => undefined);
+          void loadFullScreenCameraPreference().catch(() => undefined);
+          void loadChatSwipePreference().catch(() => undefined);
+          void loadChatPullPreference().catch(() => undefined);
+          void loadLiveActivitiesPreference().catch(() => undefined);
+          void loadPushNotificationPreference().catch(() => undefined);
+          void loadDictationLanguage().catch(() => undefined);
+          void loadVoiceSettings().catch(() => undefined);
+          void loadVoiceServer().catch(() => undefined);
+          supertonicModel.check();
+          checkRecognitionModels();
+        }, 0);
+      });
     };
     void untilForeground().then(loadSettings);
     const stopShortcutLaunch = onShortcutVoiceRequest(() => {
@@ -323,6 +331,8 @@ export default function RootLayout() {
       });
     });
     return () => {
+      if (deferredFrame !== null) cancelAnimationFrame(deferredFrame);
+      if (deferredTimer !== null) clearTimeout(deferredTimer);
       stopShortcutLaunch();
       stopCarLaunch();
     };

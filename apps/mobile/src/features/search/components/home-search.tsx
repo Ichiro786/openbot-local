@@ -448,7 +448,17 @@ export function HomeSearchResults({
       accessibilityElementsHidden={!search.open}
       importantForAccessibility={search.open ? "auto" : "no-hide-descendants"}
       style={[
-        frosted ? { backgroundColor: dark ? "rgba(0, 0, 0, 0.72)" : "rgba(255, 255, 255, 0.78)" } : undefined,
+        frosted
+          ? {
+              backgroundColor: dark
+                ? blurLive
+                  ? "rgba(0, 0, 0, 0.32)"
+                  : "rgba(0, 0, 0, 0.72)"
+                : blurLive
+                  ? "rgba(255, 255, 255, 0.44)"
+                  : "rgba(255, 255, 255, 0.78)",
+            }
+          : undefined,
         search.settled ? undefined : style,
       ]}
     >
@@ -457,8 +467,9 @@ export function HomeSearchResults({
           pointerEvents="none"
           blurTarget={blurTarget}
           blurMethod={blurRunning ? "dimezisBlurViewSdk31Plus" : "none"}
-          intensity={32}
-          blurReductionFactor={4}
+          intensity={44}
+          blurReductionFactor={3}
+          blurRegion
           tint={dark ? "dark" : "light"}
           style={[StyleSheet.absoluteFill, { opacity: blurLive ? 1 : 0 }]}
         />
