@@ -24,7 +24,7 @@
     },
     "android": {
       "package": "run.openbot.local",
-      "versionCode": 10444,
+      "versionCode": 10445,
       "icon": "./assets/icons/app-icon.png",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icons/adaptive-foreground.png",
