@@ -12,12 +12,14 @@ interface Draft {
 const useComposerDrafts = create<{ drafts: Readonly<Record<string, Draft>> }>(() => ({ drafts: {} }));
 
 function writeDraft({ serverId }: ChatDraftTarget, key: string, value: SetStateAction<string>): void {
-  useComposerDrafts.setState(({ drafts }) => {
+  useComposerDrafts.setState((state) => {
+    const { drafts } = state;
     const current = drafts[key]?.text ?? "";
     const text = typeof value === "function" ? value(current) : value;
-    if (text === current) return {};
+    if (text === current) return state;
+    if (text) return { drafts: { ...drafts, [key]: { serverId, text } } };
     const { [key]: _previous, ...rest } = drafts;
-    return { drafts: text ? { ...rest, [key]: { serverId, text } } : rest };
+    return { drafts: rest };
   });
 }
 

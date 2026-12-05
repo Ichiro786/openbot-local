@@ -22,13 +22,11 @@ export interface ChatListViewInput {
   branchRowId: string | undefined;
   text: { t: MobileTranslate; format: AppFormat };
   hasOlder: boolean;
-  viewableImage: (attachment: AttachmentSummary) => boolean;
 }
 
 export interface ChatListView {
   rows: ChatListRow[];
   dayLabels: ReadonlyMap<string, string>;
-  images: AttachmentSummary[];
 }
 
 function listed(input: ChatListViewInput, message: ChatMessage): boolean {
@@ -47,7 +45,10 @@ function listRows(input: ChatListViewInput): ChatListRow[] {
   });
 }
 
-function listImages(rows: readonly ChatListRow[], viewable: ChatListViewInput["viewableImage"]): AttachmentSummary[] {
+export function chatListImages(
+  rows: readonly ChatListRow[],
+  viewable: (attachment: AttachmentSummary) => boolean,
+): AttachmentSummary[] {
   return rows.flatMap((row) => (row.kind === "message" ? (row.attachments ?? []).filter(viewable) : []));
 }
 
@@ -57,7 +58,7 @@ function listDayLabels(rows: readonly ChatListRow[], input: ChatListViewInput, n
 
 function fullView(input: ChatListViewInput, now: Date): ChatListView {
   const rows = listRows(input);
-  return { rows, dayLabels: listDayLabels(rows, input, now), images: listImages(rows, input.viewableImage) };
+  return { rows, dayLabels: listDayLabels(rows, input, now) };
 }
 
 interface ViewEntry {
@@ -94,17 +95,12 @@ function sameSettings(before: ChatListViewInput, after: ChatListViewInput): bool
     before.branchRowId === after.branchRowId &&
     before.text.t === after.text.t &&
     before.text.format === after.text.format &&
-    before.hasOlder === after.hasOlder &&
-    before.viewableImage === after.viewableImage
+    before.hasOlder === after.hasOlder
   );
 }
 
 function rowCreatedAt(row: ChatMessage): string | undefined {
   return "createdAt" in row ? row.createdAt : undefined;
-}
-
-function rowAttachments(row: ChatMessage): readonly AttachmentSummary[] | undefined {
-  return row.kind === "message" ? row.attachments : undefined;
 }
 
 function streamedView(entry: ViewEntry, input: ChatListViewInput, now: Date): ChatListView | null {
@@ -125,8 +121,6 @@ function streamedView(entry: ViewEntry, input: ChatListViewInput, now: Date): Ch
   return {
     rows,
     dayLabels: rowCreatedAt(before) === rowCreatedAt(after) ? entry.view.dayLabels : listDayLabels(rows, input, now),
-    images:
-      rowAttachments(before) === rowAttachments(after) ? entry.view.images : listImages(rows, input.viewableImage),
   };
 }
 

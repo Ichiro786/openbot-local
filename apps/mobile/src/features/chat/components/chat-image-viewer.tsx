@@ -37,7 +37,10 @@ export function ChatImageViewerProvider({
   serverId,
   images,
   children,
-}: PropsWithChildren<{ serverId: string; images: readonly AttachmentSummary[] }>) {
+}: PropsWithChildren<{
+  serverId: string;
+  images: readonly AttachmentSummary[] | (() => readonly AttachmentSummary[]);
+}>) {
   const hiddenSource = useSharedValue<string | null>(null);
   const sources = useRef(new Map<string, ImageSource>());
   const latestImages = useRef(images);
@@ -52,7 +55,9 @@ export function ChatImageViewerProvider({
   }, []);
 
   const open = useCallback((attachment: AttachmentSummary) => {
-    const list = latestImages.current.some((image) => image.id === attachment.id) ? latestImages.current : [attachment];
+    const sourceImages = latestImages.current;
+    const images = typeof sourceImages === "function" ? sourceImages() : sourceImages;
+    const list = images.some((image) => image.id === attachment.id) ? images : [attachment];
     const pages = list.map((image): ImageViewerPage => {
       const source = sources.current.get(image.id);
       return {
