@@ -232,6 +232,8 @@ export function presentChatMessages(
   if (pending.length === 0 && aliases.size === 0) return messages;
   const baseline = pending.find((item) => !item.serverId && item.baseline)?.baseline;
   const visible = baseline ? messages.filter((message) => baseline.has(message.id)) : messages;
+  if (aliases.size === 0 && pending.every((item) => item.serverId === null))
+    return visible.concat(pending.map((item) => item.message));
   const received = new Map<string, PendingChatMessage["message"]>();
   for (const item of pending) if (item.serverId) received.set(item.serverId, item.message);
   const drawn = new Set(visible.map((message) => message.id));

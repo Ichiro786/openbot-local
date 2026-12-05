@@ -665,24 +665,40 @@ export function useChatMotion(
     reveal();
     if (send.pinned) return;
     const generation = sendGeneration.current;
+    const deadline = Date.now() + KEYBOARD_SETTLE_MS;
     const finish = () => {
       if (generation !== sendGeneration.current) return;
       setPinnedToLatest(true);
       setSendFollow(true);
     };
+    let lastContent = -1;
+    let lastComposer = -1;
     const scroll = () => {
+      sendScrollFrame.current = null;
       if (generation !== sendGeneration.current) return;
+      const { content, composer } = measurements.current;
+      const layoutChanged = content !== lastContent || composer !== lastComposer;
+      lastContent = content;
+      lastComposer = composer;
+      // The new row and the cleared draft can change the end of the list in separate commits.
+      if (!reducedMotion && layoutChanged && Date.now() < deadline) {
+        sendScrollFrame.current = requestAnimationFrame(scroll);
+        return;
+      }
       const done = reducedMotion ? listRef.current?.scrollToEnd({ animated: false }) : glideToEnd();
       if (done) void done.then(finish, finish);
       else finish();
     };
+    const scheduleScroll = () => {
+      sendScrollFrame.current = requestAnimationFrame(scroll);
+    };
     dropSendScroll();
     if (keyboardMoving.get()) {
-      sendAfterKeyboard.current = scroll;
+      sendAfterKeyboard.current = scheduleScroll;
       sendScrollTimer.current = setTimeout(runSendScroll, KEYBOARD_SETTLE_MS);
       return;
     }
-    scroll();
+    scheduleScroll();
   }, [lastUserId, colorOS, keyboardMoving, reducedMotion, reveal, glideToEnd, dropSendScroll, runSendScroll]);
   const onAnchorReady = useCallback(
     (info: AnchorReadyInfo, anchorMaxSize?: number) => {
@@ -1006,12 +1022,22 @@ export function useChatMotion(
       const following = atLatestNow.current || arrivalScroll.current !== null;
       if (!shown.current || pending.current || !followLatest.current || !following) return;
       const startDrags = drags.current;
+      const startSend = sendGeneration.current;
       let frames = 0;
       arrivalFrame.current = requestAnimationFrame(function place() {
         arrivalFrame.current = null;
         const list = listRef.current;
         const state = list?.getState();
         if (!list || !state || pending.current || !followLatest.current || drags.current !== startDrags) return;
+        if (
+          isAndroid &&
+          colorOS &&
+          (sendGeneration.current !== startSend ||
+            sendAfterKeyboard.current !== null ||
+            sendScrollFrame.current !== null ||
+            ownGlide.get())
+        )
+          return;
         const index = state.indexByKey(firstNewId);
         if (index === undefined) return;
         const arrivedSizes = state.data
@@ -1039,7 +1065,7 @@ export function useChatMotion(
         } else if (!afterOwnMessage) void list.scrollToIndex({ index, viewOffset: header + FOCUS_GAP, animated });
       });
     },
-    [header, keyboardHeight, keyboardOffset, reducedMotion],
+    [colorOS, header, keyboardHeight, keyboardOffset, ownGlide, reducedMotion],
   );
 
   return useMemo(

@@ -276,6 +276,7 @@ export const ChatComposer = memo(function ChatComposer({
   const preparing = attachments?.preparing ?? false;
   const display = mentionDraft(draft);
   const displayText = display.text;
+  const hasDisplayText = displayText.length > 0;
   const [cursor, setCursor] = useState(0);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const previewItem = files.find((item) => item.id === previewId) ?? null;
@@ -418,12 +419,21 @@ export const ChatComposer = memo(function ChatComposer({
   const leadingInset = attachments ? ROW_CONTROL_INSET : FIELD_INSET;
   const trailingInset = ROW_CONTROL_INSET + (dictationMic ? CONTROL_SIZE + CONTROL_GAP : 0);
   const rowTextWidth = barWidth - BAR_INSET * 2 - trailingInset - leadingInset;
-  const [wrap, setWrap] = useState({ lines: 1, width: 0 });
-  if (!displayText && (wrap.lines > 1 || wrap.width > rowTextWidth)) setWrap({ lines: 1, width: 0 });
-  const stacked = dictating || wrap.lines > 1 || wrap.width > rowTextWidth;
+  const measuredTextWidth = useRef(0);
+  const [wrap, setWrap] = useState({ lines: 1, overflowsRow: false });
+  useLayoutEffect(() => {
+    if (!hasDisplayText) measuredTextWidth.current = 0;
+    setWrap((current) => {
+      const lines = hasDisplayText ? current.lines : 1;
+      const overflowsRow = lines === 1 && measuredTextWidth.current > rowTextWidth;
+      return current.lines === lines && current.overflowsRow === overflowsRow ? current : { lines, overflowsRow };
+    });
+  }, [hasDisplayText, rowTextWidth]);
+  const fieldLines = hasDisplayText ? wrap.lines : 1;
+  const stacked = dictating || fieldLines > 1 || (hasDisplayText && wrap.overflowsRow);
   const fieldHeight = Math.max(
     TOOLBAR_HEIGHT,
-    Math.min(MAX_INPUT_LINES, wrap.lines) * lineHeight + FIELD_VERTICAL_PADDING,
+    Math.min(MAX_INPUT_LINES, fieldLines) * lineHeight + FIELD_VERTICAL_PADDING,
   );
   const attachmentsOpen = files.length > 0;
   const reducedMotion = useReducedMotion();
@@ -1177,9 +1187,13 @@ export const ChatComposer = memo(function ChatComposer({
                 lineHeight: 22,
               }}
               onTextLayout={({ nativeEvent }) => {
-                const lines = Math.max(1, nativeEvent.lines.length);
-                const width = nativeEvent.lines.reduce((widest, line) => Math.max(widest, line.width), 0);
-                setWrap((current) => (current.lines === lines && current.width === width ? current : { lines, width }));
+                if (!hasDisplayText) return;
+                const lines = Math.max(1, Math.min(MAX_INPUT_LINES + 1, nativeEvent.lines.length));
+                measuredTextWidth.current = nativeEvent.lines[0]?.width ?? 0;
+                const overflowsRow = lines === 1 && measuredTextWidth.current > rowTextWidth;
+                setWrap((current) =>
+                  current.lines === lines && current.overflowsRow === overflowsRow ? current : { lines, overflowsRow },
+                );
               }}
             >
               {`${displayText}​`}
@@ -1259,7 +1273,7 @@ export const ChatComposer = memo(function ChatComposer({
                       autoCorrect
                       autoCapitalize="sentences"
                       multiline
-                      scrollEnabled={wrap.lines > MAX_INPUT_LINES}
+                      scrollEnabled={fieldLines > MAX_INPUT_LINES}
                       returnKeyType="default"
                       submitBehavior="newline"
                       {...selectionColorProps(foreground)}

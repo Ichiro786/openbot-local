@@ -1,5 +1,5 @@
 import { BlurView } from "expo-blur";
-import { type RefObject, useCallback, useEffect, useState } from "react";
+import { memo, type RefObject, useCallback, useEffect, useState } from "react";
 import { StyleSheet, View, type ViewInstance } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useUniwind } from "uniwind";
@@ -21,7 +21,7 @@ import { useBlurLive } from "./useBlurLive";
  * opacity while `shown` is false; it stops blurring (`none`, hidden in the same commit) the moment it is paused. Under the blur, the card's solid fill comes back with the inverse
  * opacity, so a paused or disabled frost is the build 9 composer.
  */
-export function ComposerFrost({
+export const ComposerFrost = memo(function ComposerFrost({
   target,
   shown,
   solid,
@@ -87,4 +87,4 @@ export function ComposerFrost({
       </Animated.View>
     </>
   );
-}
+});

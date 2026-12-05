@@ -97,7 +97,7 @@ import {
 } from "@/features/chat/components/use-message-arrivals";
 import type { QuestionPromptController } from "@/features/chat/components/use-question-prompt";
 import { approvalTitle } from "@/features/chat/model/approval-text";
-import { chatListView } from "@/features/chat/model/chat-list-view";
+import { chatListImages, chatListView } from "@/features/chat/model/chat-list-view";
 import {
   type ChatBubbleMessage,
   type ChatMarkerGroup,
@@ -1623,10 +1623,12 @@ function sameRowStructure(
 }
 
 function useKeptValue<T>(value: T, same: (kept: T, next: T) => boolean): T {
-  const [kept, setKept] = useState(value);
-  if (kept === value || same(kept, value)) return kept;
-  setKept(value);
-  return value;
+  const kept = useRef(value);
+  const next = kept.current === value || same(kept.current, value) ? kept.current : value;
+  useLayoutEffect(() => {
+    kept.current = next;
+  }, [next]);
+  return next;
 }
 
 function useLatest<T>(value: T) {
@@ -2041,7 +2043,6 @@ export const ChatMessageList = memo(function ChatMessageList({
         branchRowId: branchDivider?.afterId,
         text: { t, format },
         hasOlder,
-        viewableImage: isViewableImage,
       }),
     [
       messages,
@@ -2056,7 +2057,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     ],
   );
   const visibleMessages: VisibleMessage[] = listView.rows;
-  const { dayLabels, images } = listView;
+  const { dayLabels } = listView;
   const [openingShown, setOpeningShown] = useState(false);
   useEffect(() => {
     if (rowsShown || openingShown) return;
@@ -2396,17 +2397,21 @@ export const ChatMessageList = memo(function ChatMessageList({
       ? lastMessage.id
       : null;
   const showThinking = useThinkingDisplayPreference((state) => state.enabled);
+  const replyStreaming = messages.some(isStreamingReply);
   const activitySpec = (activity?: MobileAgentActivity): ChatActivitySpec | null => {
+    if (!(activity || sending || awaitingTurn || activeTurnId || replyStreaming || pendingReveal)) return null;
     const latestThinking = messages.findLast(
       (message) => message.kind === "thinking" && message.turnId === (activity?.turnId ?? activeTurnId),
     );
-    const replying = messages.some(
-      (message) =>
-        isStreamingReply(message) &&
-        message.kind === "message" &&
-        message.body.trim() &&
-        (!activity?.agentId || !message.speaker || message.speaker.id === activity.agentId),
-    );
+    const replying =
+      replyStreaming &&
+      messages.some(
+        (message) =>
+          isStreamingReply(message) &&
+          message.kind === "message" &&
+          message.body.trim() &&
+          (!activity?.agentId || !message.speaker || message.speaker.id === activity.agentId),
+      );
     const latestStep =
       showThinking && !replying && latestThinking?.kind === "thinking" ? latestThinking.steps.at(-1) : undefined;
     const thinkingDetail = latestStep && !latestStep.progress ? markdownInlinePlainText(latestStep.text) : null;
@@ -2445,8 +2450,6 @@ export const ChatMessageList = memo(function ChatMessageList({
         ? target
         : undefined;
     const turnId = activity?.turnId ?? activeTurnId;
-    if (!(activity || sending || awaitingTurn || activeTurnId || messages.some(isStreamingReply) || pendingReveal))
-      return null;
     return {
       key: activity?.agentId ?? activityAgent?.id ?? target.id,
       label: activityLabel,
@@ -2578,7 +2581,6 @@ export const ChatMessageList = memo(function ChatMessageList({
     onScrollBeginDrag,
     onScrollEndDrag,
   } = motion;
-  const replyStreaming = messages.some(isStreamingReply);
   const followGlides = followsEnd && followMode === "reply" && colorOSOn && !reducedMotion;
   const { streamFollow, handOffOpening, sendFollow, endSendFollow } = motion;
   const replyFollows = replyStreaming || replyPlaying;
@@ -2764,7 +2766,10 @@ export const ChatMessageList = memo(function ChatMessageList({
       }
     >
       <ChatSolidSurfaceProvider surface={solidBubbleSurface}>
-        <ChatImageViewerProvider serverId={target.serverId} images={images}>
+        <ChatImageViewerProvider
+          serverId={target.serverId}
+          images={() => chatListImages(visibleMessages, isViewableImage)}
+        >
           <ChatTagActionsContext value={openTaggedTab}>
             <HistoryShownContext value={historyState !== "ready" || motion.historyVisible}>
               <RoutineGroupsContext value={routineGroupsState}>
