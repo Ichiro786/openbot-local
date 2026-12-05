@@ -1,0 +1,89 @@
+From 578363c2415c37a1586a17f8c5f10ad8b4ff8fa1 Mon Sep 17 00:00:00 2001
+From: Vela <vela@openbot.local>
+Date: Sat, 5 Dec 2026 19:02:16 +0000
+Subject: [PATCH 2/6] Add WhatsApp mobile capability
+
+---
+ packages/contracts/package.json                      |  1 +
+ packages/contracts/src/team-protocol/current.ts      |  2 ++
+ .../src/team-protocol/whatsapp-mobile-v1.ts          | 12 ++++++++++++
+ src/main/team-api/route-whatsapp-connector.ts        |  5 ++++-
+ 4 files changed, 19 insertions(+), 1 deletion(-)
+ create mode 100644 packages/contracts/src/team-protocol/whatsapp-mobile-v1.ts
+
+diff --git a/packages/contracts/package.json b/packages/contracts/package.json
+index 96126b24f..74deda986 100644
+--- a/packages/contracts/package.json
++++ b/packages/contracts/package.json
+@@ -300,6 +300,7 @@
+     "./team-protocol/chat-colors-v1": "./src/team-protocol/chat-colors-v1.ts",
+     "./team-protocol/agent-voices-v1": "./src/team-protocol/agent-voices-v1.ts",
+     "./team-protocol/whatsapp-connector-v1": "./src/team-protocol/whatsapp-connector-v1.ts",
++    "./team-protocol/whatsapp-mobile-v1": "./src/team-protocol/whatsapp-mobile-v1.ts",
+     "./team-protocol/agent-hidden-v1": "./src/team-protocol/agent-hidden-v1.ts",
+     "./team-protocol/agent-turn-retry-v1": "./src/team-protocol/agent-turn-retry-v1.ts",
+     "./team-protocol/agent-notification-levels-v1": "./src/team-protocol/agent-notification-levels-v1.ts",
+diff --git a/packages/contracts/src/team-protocol/current.ts b/packages/contracts/src/team-protocol/current.ts
+index 0ce763473..05b9cb422 100644
+--- a/packages/contracts/src/team-protocol/current.ts
++++ b/packages/contracts/src/team-protocol/current.ts
+@@ -311,6 +311,7 @@ import { WEBHOOK_TESTS_CAPABILITY } from "./webhook-tests-v1";
+ import { WHATSAPP_CONNECTOR_CAPABILITY } from "./whatsapp-connector-v1";
+ import { WHATSAPP_READ_ONLY_CAPABILITY } from "./whatsapp-read-only-v1";
+ import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "./whatsapp-status-reactions-v1";
++import { WHATSAPP_MOBILE_CAPABILITY } from "./whatsapp-mobile-v1";
+ import { WHATSAPP_WORKING_MESSAGE_CAPABILITY } from "./whatsapp-working-message-v1";
+ import { WORKFLOW_FOLDERS_CAPABILITY } from "./workflow-folders-v1";
+ import { WORKFLOW_PRESENCE_CAPABILITY } from "./workflow-presence-v1";
+@@ -589,6 +590,7 @@ export {
+   WHATSAPP_CONNECTOR_CAPABILITY,
+   WHATSAPP_STATUS_REACTIONS_CAPABILITY,
+   WHATSAPP_WORKING_MESSAGE_CAPABILITY,
++  WHATSAPP_MOBILE_CAPABILITY,
+   WORKFLOW_FOLDERS_CAPABILITY,
+   WORKFLOW_PRESENCE_CAPABILITY,
+   WORKFLOWS_AGENT_FILES_CAPABILITY,
+diff --git a/packages/contracts/src/team-protocol/whatsapp-mobile-v1.ts b/packages/contracts/src/team-protocol/whatsapp-mobile-v1.ts
+new file mode 100644
+index 000000000..6f10ed858
+--- /dev/null
++++ b/packages/contracts/src/team-protocol/whatsapp-mobile-v1.ts
+@@ -0,0 +1,12 @@
++// OpenBot Local optional whatsapp-mobile-v1 capability (fork patch, not upstream).
++//
++// The OpenBot Local mobile app (engine 0.60.0-2 .. 0.60.0-4) asks for the WhatsApp admin routes with
++// this capability. Upstream then shipped the same 13 routes, paths and bodies as
++// `whatsapp-connector-v1` (#4799), so this is now only an alias: a request that lists either
++// capability reaches `routeWhatsAppConnector`, and the codecs are upstream's. The app sends `{}` to
++// the orchestrator route, which upstream's codec requires.
++import { WHATSAPP_CONNECTOR_ROUTES } from "./whatsapp-connector-v1";
++
++export const WHATSAPP_MOBILE_CAPABILITY = "whatsapp-mobile-v1";
++
++export const WHATSAPP_MOBILE_ROUTES = WHATSAPP_CONNECTOR_ROUTES;
+diff --git a/src/main/team-api/route-whatsapp-connector.ts b/src/main/team-api/route-whatsapp-connector.ts
+index ba02e02d9..bde08e38f 100644
+--- a/src/main/team-api/route-whatsapp-connector.ts
++++ b/src/main/team-api/route-whatsapp-connector.ts
+@@ -2,6 +2,7 @@ import {
+   WHATSAPP_CONNECTOR_CAPABILITY,
+   WHATSAPP_CONNECTOR_ROUTES,
+ } from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
++import { WHATSAPP_MOBILE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-mobile-v1";
+ import { sourceText } from "@openbot/i18n/source";
+ import { Effect } from "effect";
+ import { runCauseEffect } from "../../backend/effect-boundary";
+@@ -35,7 +36,9 @@ export async function routeWhatsAppConnector(
+ ): Promise<RouteOutcome> {
+   const { method, url, capabilities, member, request, json } = context;
+   if (method !== "POST" || !ROUTES.has(url.pathname)) return "unmatched";
+-  if (!connectors || !capabilities.has(WHATSAPP_CONNECTOR_CAPABILITY))
++  // OpenBot Local: the mobile app asks with the older fork alias `whatsapp-mobile-v1` (same routes).
++  const allowed = capabilities.has(WHATSAPP_CONNECTOR_CAPABILITY) || capabilities.has(WHATSAPP_MOBILE_CAPABILITY);
++  if (!connectors || !allowed)
+     throw new HttpError(400, sourceText("error.team.connectorsUnsupported"));
+   requireAdmin(member);
+   const body = await readJson(request);
+-- 
+2.43.0
+
