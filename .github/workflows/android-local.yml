@@ -126,7 +126,7 @@ jobs:
       # cache-read-only is off so dispatches on build branches save too (default: main only).
       # clear_cache -> cache-write-only: nothing is restored, a fresh cache is saved at the end.
       - name: Set up Gradle (with cache)
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: false
           cache-write-only: ${{ env.CLEAR_CACHE == 'true' }}
