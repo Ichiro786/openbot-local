@@ -135,6 +135,7 @@ import type {
   RespondToApprovalInput,
   RespondToBrowserSecretInput,
   RespondToPromptInput,
+  RetryTurnInput,
   Routine,
   RoutineCalendar,
   RoutineCalendarInput,
@@ -388,6 +389,7 @@ export interface MobileWorkspaceContextValue {
   setMessageReaction: (agentId: string, serverId: string, messageId: string, emoji: string | null) => Promise<void>;
   deleteMessage: (serverId: string, target: MessageDeleteTarget) => Promise<void>;
   interruptTurn: (agentId: string, turnId: string, serverId?: string) => Promise<void>;
+  retryTurn: (serverId: string, input: RetryTurnInput) => Promise<void>;
   channelStore: MobileChannelStore;
   syncCollections: WorkspaceSyncCollections;
   servers: MobileServer[];
@@ -487,6 +489,8 @@ export interface MobileWorkspaceContextValue {
     serverId: string,
   ) => Promise<MediaApprovalCreditsSetting>;
   canChooseCreditAsks: (serverId: string) => boolean;
+  canRetryTurn: (serverId: string) => boolean;
+  canRetryTurnOnModel: (serverId: string) => boolean;
   loadCreditAsksMuted: (serverId: string) => Promise<CreditAsksMuted>;
   setCreditAsksMuted: (muted: boolean, serverId: string) => Promise<CreditAsksMuted>;
   canManageMemoryReview: (serverId: string) => boolean;
@@ -971,6 +975,8 @@ type ServerCheckKey =
   | "canManageAgentMemoryLimit"
   | "canManageMediaApprovalCredits"
   | "canChooseCreditAsks"
+  | "canRetryTurn"
+  | "canRetryTurnOnModel"
   | "canManageMemoryReview"
   | "canManageSkillLearning"
   | "canManageBrowsingMemory"
