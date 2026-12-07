@@ -42,15 +42,20 @@ import PinOff from "lucide-react-native/icons/pin-off";
 import Play from "lucide-react-native/icons/play";
 import Plus from "lucide-react-native/icons/plus";
 import RotateCw from "lucide-react-native/icons/rotate-cw";
+import ScanText from "lucide-react-native/icons/scan-text";
 import Settings from "lucide-react-native/icons/settings";
 import Share from "lucide-react-native/icons/share";
 import Star from "lucide-react-native/icons/star";
 import StarOff from "lucide-react-native/icons/star-off";
+import Sun from "lucide-react-native/icons/sun";
+import SwitchCamera from "lucide-react-native/icons/switch-camera";
 import TextWrap from "lucide-react-native/icons/text-wrap";
 import Trash2 from "lucide-react-native/icons/trash";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
 import Users from "lucide-react-native/icons/users";
 import X from "lucide-react-native/icons/x";
+import Zap from "lucide-react-native/icons/zap";
+import ZapOff from "lucide-react-native/icons/zap-off";
 import {
   Fragment,
   type Ref,
@@ -73,6 +78,11 @@ export type { MenuAction, MenuComponentRef } from "@expo/ui/community/menu";
 const ICONS: Partial<Record<string, LucideIcon>> = {
   archivebox: Archive,
   "arrow.clockwise": RotateCw,
+  bolt: Zap,
+  "bolt.slash": ZapOff,
+  "camera.rotate": SwitchCamera,
+  "doc.viewfinder": ScanText,
+  "sun.max": Sun,
   "arrow.down": ArrowDown,
   "arrow.triangle.branch": GitBranch,
   "arrow.up": ArrowUp,
@@ -325,10 +335,11 @@ function OpenedMenu({
       return;
     }
     view.measureInWindow((x, y, width, buttonHeight) => {
+      if (anchor.current !== view) return;
       if (glassItems) {
         // One open at a time: a second tap on the anchor while the menu is up does nothing.
         if (openRef.current) return;
-        // A detached anchor measures as undefined/NaN: open from the middle instead of NaN frames.
+        // An unavailable measurement uses the centre of the screen.
         const measured = [x, y, width, buttonHeight].every(Number.isFinite);
         const key = openGlassMenu({
           anchor: measured ? { x, y, width, height: buttonHeight } : null,
@@ -339,14 +350,16 @@ function OpenedMenu({
           // agent row, is still mounted when its action runs.
           onSelect: (id) => {
             try {
-              onPressAction?.({ nativeEvent: { event: id } });
+              if (anchor.current === view) onPressAction?.({ nativeEvent: { event: id } });
             } finally {
+              glassKey.current = null;
               onOpenChange(false);
             }
           },
           onClose: (chosen) => {
+            if (chosen) return;
             glassKey.current = null;
-            if (!chosen) onOpenChange(false);
+            onOpenChange(false);
           },
         });
         if (key !== null) {
@@ -365,13 +378,13 @@ function OpenedMenu({
   useImperativeHandle(ref, () => ({ show: open }), [open]);
 
   useEffect(() => {
-    if (!isOpen || glassItems || glassKey.current !== null) return;
+    if (!isOpen || glassKey.current !== null) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       onOpenChange(false);
       return true;
     });
     return () => subscription.remove();
-  }, [isOpen, onOpenChange, glassItems]);
+  }, [isOpen, onOpenChange]);
 
   const menuGroups = groups(actions);
   const items = menuGroups.map((group, index) => (
@@ -386,7 +399,7 @@ function OpenedMenu({
 
   return (
     <Menu
-      isOpen={glassItems || glassKey.current !== null ? false : isOpen}
+      isOpen={isOpen && glassKey.current === null}
       onOpenChange={onOpenChange}
       pointerEvents="none"
       style={StyleSheet.absoluteFill}

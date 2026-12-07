@@ -154,19 +154,27 @@ function dropArmed(): void {
  * Called by a chat row right before it navigates: plain module state, nothing on home renders. A zoom
  * that no push takes is dropped after ARM_MS.
  */
-export function armLiveZoom(origin: ZoomOrigin, chatId?: string, measure?: MeasureSource): void {
+export function armLiveZoom(
+  origin: ZoomOrigin,
+  chatId?: string,
+  measure?: MeasureSource,
+  avatarOrigin?: ZoomOrigin,
+): void {
   dropArmed();
   const entry: NonNullable<typeof armed> = {
     until: Date.now() + ARM_MS,
     origin,
+    avatarOrigin,
     chatId,
     measure,
     expire: setTimeout(dropArmed, ARM_MS),
   };
   armed = entry;
-  resolveZoomAvatar(chatId, (rect) => {
-    entry.avatarOrigin = rect;
-  });
+  if (!avatarOrigin) {
+    resolveZoomAvatar(chatId, (rect) => {
+      entry.avatarOrigin = rect;
+    });
+  }
 }
 
 /** For the options of a chat-like route: its zoom, decided the first time the route is seen. */

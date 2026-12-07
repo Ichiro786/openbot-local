@@ -154,6 +154,7 @@ import {
   messageTargetFileName,
 } from "../model/message-file-target";
 import { messageTime } from "../model/message-time";
+import { isOutboxRowId } from "../model/outbox";
 import { isStreamingReply } from "../model/reply-reveal";
 import { uploadProgressAt } from "../model/upload-progress";
 import { type AttachmentTint, ChatAttachmentView } from "./chat-attachment";
@@ -398,12 +399,12 @@ interface ChatMessageListProps {
   messageAliases: ReadonlyMap<string, string>;
   referenceMessages: ChatMessage[];
   hasOlder: boolean;
+  olderCursor: string | number | null;
   olderLoading: boolean;
   olderError: boolean;
   onLoadOlder: () => void;
   muted: ViewStyle["backgroundColor"];
   showStarter: boolean;
-  topInset: number;
   onRetryHistory: () => void;
   onReply?: (message: ChatBubbleMessage) => void;
   onBranch?: (message: ChatBubbleMessage) => void;
@@ -478,6 +479,7 @@ interface MessageRowShared {
   listWidth: number;
   fileAgentId: string | undefined;
   turnAttachments: (turnId: string, speakerId: string | undefined) => AttachmentSummary[];
+  chatAttachments: () => AttachmentSummary[];
   openSubagents: ((messageId: string) => void) | undefined;
   openMemoryChanges: ((messageId: string) => void) | undefined;
   keepWorking: (() => void) | undefined;
@@ -485,6 +487,7 @@ interface MessageRowShared {
     file: MessageFileTarget,
     written: MessageFileTarget | null,
     attachment: AttachmentSummary | undefined,
+    missingFileAttachment: AttachmentSummary | undefined,
   ) => Promise<void>;
   actions: {
     reply: (message: ChatBubbleMessage) => void;
@@ -852,29 +855,27 @@ const MessageRow = memo(function MessageRow({
   const tableOutside = useMemo(() => chatMarkdownHasTable(fileBody, finishedBody), [fileBody, finishedBody]);
   const openFile = shared.openFile;
   const turnAttachments = shared.turnAttachments;
+  const chatAttachments = shared.chatAttachments;
   const agentMessage = message.kind === "message" && message.author === "agent" ? message : undefined;
   const fileAttachments = agentMessage?.attachments;
   const fileTurnId = agentMessage?.turnId;
   const fileSpeakerId = agentMessage?.speaker?.id;
   const openMessageFile = useMemo<OpenMessageFile>(() => {
     const directory = messageFileDirectory(fileBody);
-    const turnAttachmentNamed = (name: string) => {
-      if (!fileTurnId) return undefined;
-      const matches = new Map(
-        turnAttachments(fileTurnId, fileSpeakerId)
-          .filter((attachment) => attachment.name === name)
-          .map((attachment) => [attachment.id, attachment] as const),
-      );
-      return matches.size === 1 ? matches.values().next().value : undefined;
-    };
+    const turnAttachmentNamed = (name: string) =>
+      fileTurnId ? onlyAttachmentNamed(turnAttachments(fileTurnId, fileSpeakerId), name) : undefined;
     const attachmentOf = (file: MessageFileTarget) => {
       const name = messageTargetFileName(file);
       return fileAttachments?.find((attachment) => attachment.name === name) ?? turnAttachmentNamed(name);
     };
+    const chatAttachmentOf = (file: MessageFileTarget) =>
+      onlyAttachmentNamed(chatAttachments(), messageTargetFileName(file));
     return {
       code: (text) => {
         const target = messageFileTarget(text, directory, fileAgentId);
-        return target ? () => void openFile(target.file, target.written, attachmentOf(target.file)) : null;
+        return target
+          ? () => void openFile(target.file, target.written, attachmentOf(target.file), chatAttachmentOf(target.file))
+          : null;
       },
       link: (href) => {
         const target = messageLinkFileTargets(href, fileAgentId);
@@ -884,10 +885,11 @@ const MessageRow = memo(function MessageRow({
             target.file,
             target.written,
             (target.written && attachmentOf(target.written)) || attachmentOf(target.file),
+            (target.written && chatAttachmentOf(target.written)) || chatAttachmentOf(target.file),
           );
       },
     };
-  }, [fileBody, fileAgentId, fileAttachments, fileTurnId, fileSpeakerId, turnAttachments, openFile]);
+  }, [fileBody, fileAgentId, fileAttachments, fileTurnId, fileSpeakerId, turnAttachments, chatAttachments, openFile]);
   const memberColor =
     message.kind === "message" && message.sender ? avatarHeadColor(message.sender.id, null) : undefined;
   const tone =
@@ -1348,7 +1350,7 @@ interface RowContextValue {
   responseVisible: boolean;
   responseStyle: ComponentProps<typeof Animated.View>["style"];
   firstUserId: string | null;
-  messagesById: ReadonlyMap<string, ChatMessage>;
+  replySource: (id: string) => ChatMessage | undefined;
   promptController: QuestionPromptController | undefined;
   upload: ChatUpload | null | undefined;
   outboxStatuses: ReadonlyMap<string, OutboxRowStatus> | undefined;
@@ -1602,7 +1604,7 @@ function ChatRow({ item, index }: { item: VisibleMessage; index: number }) {
       isFirstUser={message.id === row.firstUserId}
       source={
         message.kind === "message" && message.replyToMessageId
-          ? row.messagesById.get(message.replyToMessageId)
+          ? row.replySource(message.replyToMessageId)
           : undefined
       }
       questionForm={message.id === row.promptController?.messageId ? row.promptController : undefined}
@@ -1652,6 +1654,15 @@ function useKeptValue<T>(value: T, same: (kept: T, next: T) => boolean): T {
     kept.current = next;
   }, [next]);
   return next;
+}
+
+function onlyAttachmentNamed(attachments: readonly AttachmentSummary[], name: string) {
+  const matches = new Map(
+    attachments
+      .filter((attachment) => attachment.name === name)
+      .map((attachment) => [attachment.id, attachment] as const),
+  );
+  return matches.size === 1 ? matches.values().next().value : undefined;
 }
 
 function useLatest<T>(value: T) {
@@ -1950,12 +1961,12 @@ export const ChatMessageList = memo(function ChatMessageList({
   messageAliases,
   referenceMessages,
   hasOlder,
+  olderCursor,
   olderLoading,
   olderError,
   onLoadOlder,
   muted,
   showStarter,
-  topInset,
   onRetryHistory,
   onReply,
   onBranch,
@@ -1995,10 +2006,13 @@ export const ChatMessageList = memo(function ChatMessageList({
   const agentsById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
   const rowAgents = useKeptValue(agents, sameRowAgents);
   const rowAgentsById = useMemo(() => new Map(rowAgents.map((agent) => [agent.id, agent])), [rowAgents]);
-  const messagesById = useMemo(
-    () => indexChatMessages(messages, messageAliases, referenceMessages),
-    [messages, messageAliases, referenceMessages],
-  );
+  const replySource = useMemo(() => {
+    let index: ReadonlyMap<string, ChatMessage> | undefined;
+    return (id: string) => {
+      index ??= indexChatMessages(messages, messageAliases, referenceMessages);
+      return index.get(id);
+    };
+  }, [messages, messageAliases, referenceMessages]);
   const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
   useEffect(() => stopReadAloud, []);
   useEffect(() => {
@@ -2202,7 +2216,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   useEffect(() => {
     if (unreadRowMissing || shownWithoutUnread) focusHandlers.current.onFocusPlaced?.();
   }, [unreadRowMissing, shownWithoutUnread, focusHandlers]);
-  const header = topInset + 84;
+  const header = motion.header;
   const screen = useWindowDimensions();
   const tailRow = rows[tailIndex];
   const tailHasImages = tailRow?.kind === "message" && Boolean(tailRow.attachments?.some(isStackImage));
@@ -2325,6 +2339,13 @@ export const ChatMessageList = memo(function ChatMessageList({
       ),
     [latestMessages],
   );
+  const chatAttachments = useCallback(
+    () =>
+      latestMessages.current.flatMap((row) =>
+        row.kind === "message" && !isOutboxRowId(row.id) ? (row.attachments ?? []) : [],
+      ),
+    [latestMessages],
+  );
   const remoteContent = useRemoteChatContent(target.serverId);
   const playbackActive = animationActive && textReveal && !screenReaderEnabled;
   const playbackResumes = playbackShown && textReveal && !screenReaderEnabled;
@@ -2366,6 +2387,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       listWidth,
       fileAgentId: target.kind === "agent" ? target.id : undefined,
       turnAttachments,
+      chatAttachments,
       openSubagents: onOpenSubagents,
       openMemoryChanges: onOpenMemoryChanges,
       keepWorking: onKeepWorking,
@@ -2409,6 +2431,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       listWidth,
       target.id,
       turnAttachments,
+      chatAttachments,
       onOpenSubagents,
       onOpenMemoryChanges,
       onKeepWorking,
@@ -2423,7 +2446,6 @@ export const ChatMessageList = memo(function ChatMessageList({
     );
   const { responseStyle, responseVisible } = motion;
   const promptController = questionForm?.messageId ? questionForm : undefined;
-  const responseIds = useMemo(() => new Set(rows.slice(tailIndex + 1).map((row) => row.id)), [rows, tailIndex]);
   const firstUserId = allRows && tailIndex === 0 && !hasOlder ? (rows[0]?.id ?? null) : null;
   const openBranchSource = useLatest(onOpenBranchSource);
   const canOpenBranchSource = Boolean(onOpenBranchSource);
@@ -2483,6 +2505,10 @@ export const ChatMessageList = memo(function ChatMessageList({
     [routineGroupsState],
   );
   const listRows = useListRows(rows, routineRowType);
+  const responseIds = useMemo(
+    () => new Set(listRows.slice(tailIndex + 1).map((row) => row.id)),
+    [listRows, tailIndex],
+  );
   const emptyReplyKey = playbackActive
     ? rows
         .slice(tailIndex + 1)
@@ -2613,7 +2639,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       responseVisible,
       responseStyle,
       firstUserId,
-      messagesById,
+      replySource,
       promptController,
       upload,
       outboxStatuses,
@@ -2647,7 +2673,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       responseVisible,
       responseStyle,
       firstUserId,
-      messagesById,
+      replySource,
       promptController,
       upload,
       outboxStatuses,
@@ -2673,6 +2699,20 @@ export const ChatMessageList = memo(function ChatMessageList({
   useEffect(() => {
     if (historyVisible && online && startListRef.current?.getState().isNearStart) startReached.current();
   }, [historyVisible, online, startListRef, startReached]);
+  const olderPageFrom = useRef<string | number | null>(null);
+  useEffect(() => {
+    if (olderLoading) {
+      olderPageFrom.current ??= olderCursor;
+      return;
+    }
+    const from = olderPageFrom.current;
+    if (from === null || from === olderCursor) return;
+    const frame = requestAnimationFrame(() => {
+      olderPageFrom.current = null;
+      if (startListRef.current?.getState().isNearStart) startReached.current();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [olderLoading, olderCursor, startListRef, startReached]);
   const sizedFontScale = useRef(screen.fontScale);
   useLayoutEffect(() => {
     if (sizedFontScale.current === screen.fontScale) return;

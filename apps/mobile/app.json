@@ -24,7 +24,7 @@
     },
     "android": {
       "package": "run.openbot.local",
-      "versionCode": 10446,
+      "versionCode": 10447,
       "icon": "./assets/icons/app-icon.png",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icons/adaptive-foreground.png",
@@ -237,6 +237,7 @@
           "microphonePermission": "Allow OpenBot to use the microphone to dictate messages."
         }
       ],
+      "./plugins/with-widget-intents",
       [
         "expo-widgets",
         {
@@ -333,6 +334,16 @@
                 "resizeMode": "both",
                 "previewImage": "./assets/widgets/routines.png"
               }
+            },
+            {
+              "name": "OpenBotAgentActions",
+              "displayName": "Ask your agent",
+              "description": "Ask the agent that you chose in Settings > Shortcuts, add a photo, dictate or start a voice conversation.",
+              "ios": {
+                "contentMarginsDisabled": true,
+                "supportedFamilies": ["systemSmall", "systemMedium"]
+              },
+              "android": null
             }
           ]
         }

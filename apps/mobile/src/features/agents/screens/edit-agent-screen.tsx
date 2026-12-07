@@ -61,6 +61,7 @@ import { AgentRuntimeFields, useProviderAccounts } from "@/features/agents/compo
 import { AgentSessionSettingsSection } from "@/features/agents/components/agent-session-settings";
 import { AgentSharedTables } from "@/features/agents/components/agent-shared-tables";
 import { AgentTasksRow } from "@/features/agents/components/agent-tasks-row";
+import { AgentLiveVoicePage, AgentLiveVoiceRow } from "@/features/agents/components/agent-voice";
 import { BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
 import { InstructionsLimit, instructionsTooLong } from "@/features/agents/components/instructions-limit";
 import { AgentPageFullContext } from "@/features/agents/model/agent-page-presentation";
@@ -71,8 +72,11 @@ import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import {
   type MobileAgent,
   type MobileServer,
-  useMobileWorkspace,
+  useMobileWorkspaceActions,
+  useMobileWorkspaceReader,
+  useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
+import { sameAgentApartFromMessage } from "@/features/workspace/model/directory-agents";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
@@ -114,16 +118,20 @@ type AgentPage =
   | "folders"
   | "folder-browser"
   | "advanced"
+  | "voice"
   | "memory"
   | "routine";
 
 export function EditAgentScreen({ page = "info" }: { page?: AgentPage }) {
   const { t } = useText();
   const { agentId, serverId } = useLocalSearchParams<{ agentId: string; serverId?: string }>();
-  const workspace = useMobileWorkspace();
-  const [hostId] = useState(serverId ?? workspace.activeServer.id);
-  const agent = workspace.agents.find((candidate) => candidate.id === agentId && candidate.serverId === hostId);
-  const host = workspace.servers.find((candidate) => candidate.id === hostId);
+  const readWorkspace = useMobileWorkspaceReader();
+  const [hostId] = useState(() => serverId ?? readWorkspace().activeServer.id);
+  const agent = useMobileWorkspaceSelector(
+    (current) => current.agents.find((candidate) => candidate.id === agentId && candidate.serverId === hostId),
+    (previous, next) => previous !== undefined && next !== undefined && sameAgentApartFromMessage(previous, next),
+  );
+  const host = useMobileWorkspaceSelector((current) => current.servers.find((candidate) => candidate.id === hostId));
   const lastAgent = useRef(agent);
   if (agent) lastAgent.current = agent;
   const displayed = agent ?? lastAgent.current;
@@ -151,24 +159,10 @@ function AgentForm({
   page: AgentPage;
 }) {
   const { t, errorMessage } = useText();
-  const {
-    updateAgent,
-    setAgentAvatar,
-    canManageSharedTables,
-    canPublishAgent,
-    canStartNewChat,
-    canDeleteChatHistory,
-    canManageAgentInstructions,
-    canManageAgentAccess,
-    canManageAgentHostSettings,
-    canManageAgentTaskLimit,
-    canManageAgentNewChat,
-    canManageAgentPlanCard,
-    canManageAgentBuiltinMemory,
-    canManageBrowserProfiles,
-    canManageAgentFolders,
-    canSetAgentNotificationLevel,
-  } = useMobileWorkspace();
+  const { updateAgent, setAgentAvatar } = useMobileWorkspaceActions();
+  const tables = useMobileWorkspaceSelector((current) => current.canManageSharedTables(agent.serverId));
+  const instructions = useMobileWorkspaceSelector((current) => current.canManageAgentInstructions(agent.serverId));
+  const publish = useMobileWorkspaceSelector((current) => current.canPublishAgent(agent.serverId));
   const queryClient = useQueryClient();
   const { settings: adminSettings } = useAgentAdminSettings(
     agent,
@@ -178,19 +172,31 @@ function AgentForm({
   // Build 10 (ColorOS): the info page is the full-screen agent page. Its top is the hero, the profile
   // form moves to its own page, and the Memories, Skills and Files rows are the hero's tiles.
   const hub = useContext(AgentPageFullContext) && page === "info";
-  const showPermissions = canManageAgentAccess(agent.serverId) || canManageAgentHostSettings(agent.serverId);
-  const showFolders = canManageAgentFolders(agent.serverId);
-  const showNotificationLevel = agent.notifications !== undefined && canSetAgentNotificationLevel(agent.serverId);
+  const showPermissions = useMobileWorkspaceSelector(
+    (current) => current.canManageAgentAccess(agent.serverId) || current.canManageAgentHostSettings(agent.serverId),
+  );
+  const showFolders = useMobileWorkspaceSelector((current) => current.canManageAgentFolders(agent.serverId));
+  const showNotificationLevel = useMobileWorkspaceSelector(
+    (current) => agent.notifications !== undefined && current.canSetAgentNotificationLevel(agent.serverId),
+  );
   const accessLevel = useAgentAccessLevel(agent.serverId, agent.id);
-  const showDeleteHistory = canDeleteChatHistory(agent.serverId) && accessLevel === "manage";
-  const showBehavior =
-    canManageAgentHostSettings(agent.serverId) ||
-    canManageAgentTaskLimit(agent.serverId) ||
-    canManageAgentNewChat(agent.serverId) ||
-    canManageAgentPlanCard(agent.serverId) ||
-    canManageAgentBuiltinMemory(agent.serverId);
-  const showWorkspace = Boolean(agent.workspacePath) || canManageBrowserProfiles(agent.serverId);
-  const showNewChat = canStartNewChat(agent.serverId) && accessLevel !== "view";
+  const showDeleteHistory = useMobileWorkspaceSelector(
+    (current) => accessLevel === "manage" && current.canDeleteChatHistory(agent.serverId),
+  );
+  const showBehavior = useMobileWorkspaceSelector(
+    (current) =>
+      current.canManageAgentHostSettings(agent.serverId) ||
+      current.canManageAgentTaskLimit(agent.serverId) ||
+      current.canManageAgentNewChat(agent.serverId) ||
+      current.canManageAgentPlanCard(agent.serverId) ||
+      current.canManageAgentBuiltinMemory(agent.serverId),
+  );
+  const showWorkspace = useMobileWorkspaceSelector(
+    (current) => Boolean(agent.workspacePath) || current.canManageBrowserProfiles(agent.serverId),
+  );
+  const showNewChat = useMobileWorkspaceSelector(
+    (current) => accessLevel !== "view" && current.canStartNewChat(agent.serverId),
+  );
   const showChatActions = showNewChat || showDeleteHistory;
   const showAdvanced = showBehavior || showWorkspace || showChatActions;
   const [edits, setEdits] = useState<AgentEdits>({});
@@ -520,6 +526,7 @@ function AgentForm({
       {page === "instructions" ? <AgentInstructionsFileEditor agent={agent} available={available} /> : null}
       {page === "tables" ? <AgentSharedTables agent={agent} available={available} /> : null}
       {page === "publish" ? <AgentPublish agent={agent} available={available} /> : null}
+      {page === "voice" ? <AgentLiveVoicePage agent={agent} available={available} /> : null}
       {page === "usage" ||
       page === "memories" ||
       page === "skills" ||
@@ -555,10 +562,11 @@ function AgentForm({
               <Typography.Paragraph>{t("mobile.agent.runtime.model")}</Typography.Paragraph>
             </SettingsRow>
             <AgentBackupModelsRow agent={agent} server={host} available={available} />
+            <AgentLiveVoiceRow agent={agent} />
           </SettingsSection>
-          {!hub || canManageSharedTables(agent.serverId) || canManageAgentInstructions(agent.serverId) ? (
+          {!hub || tables || instructions ? (
             <SettingsSection title={t("mobile.agent.groups.knows")}>
-              {canManageAgentInstructions(agent.serverId) ? (
+              {instructions ? (
                 <SettingsRow
                   leading={<RowIcon icon={FileText} />}
                   onPress={() =>
@@ -608,7 +616,7 @@ function AgentForm({
                   </SettingsRow>
                 </>
               )}
-              {canManageSharedTables(agent.serverId) ? (
+              {tables ? (
                 <SettingsRow
                   leading={<RowIcon icon={Table2} />}
                   onPress={() =>
@@ -647,7 +655,7 @@ function AgentForm({
             >
               <Typography.Paragraph>{t("mobile.agent.info.usage.title")}</Typography.Paragraph>
             </SettingsRow>
-            {canPublishAgent(agent.serverId) ? (
+            {publish ? (
               <SettingsRow
                 leading={<RowIcon icon={Upload} />}
                 onPress={() =>

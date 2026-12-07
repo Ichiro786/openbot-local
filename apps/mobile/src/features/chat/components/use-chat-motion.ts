@@ -513,7 +513,8 @@ export function useChatMotion(
       if (state && last >= 0 && state.sizeAtIndex(last) > 0) measuredFrames += 1;
       const placeFrames = zoomed ? 0 : ANDROID_PLACE_FRAMES;
       if (list && (measuredFrames > placeFrames || Date.now() - started >= ANDROID_PLACE_TIMEOUT_MS)) {
-        void list.scrollToEnd({ animated: false }).then(() => setPlacedWithRows(true));
+        // The layout effect above places the list and reveals it when that scroll settles.
+        setPlacedWithRows(true);
         return;
       }
       frame = requestAnimationFrame(place);
@@ -622,6 +623,7 @@ export function useChatMotion(
       const target = composerSlotTarget.get();
       if (target <= 0) return -1;
       const progress = keyboardProgress.get();
+      if (fallback.get() && progress > 0 && progress < 1) return -1;
       return composerChrome.get() + (progress > 0 && progress < 1 ? composerSlotLive.get() : target);
     },
     (height, previous) => {
@@ -1070,6 +1072,7 @@ export function useChatMotion(
 
   return useMemo(
     () => ({
+      header,
       listRef,
       listPlaced,
       startsAtEnd: !holdOpening,
@@ -1122,6 +1125,7 @@ export function useChatMotion(
       latestGeneration,
     }),
     [
+      header,
       listPlaced,
       holdOpening,
       atLatest,

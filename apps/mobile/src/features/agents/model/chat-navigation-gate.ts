@@ -35,10 +35,9 @@ export function createChatNavigationGate() {
       flush();
     },
     start() {
-      transitioning = true;
       clearBound();
-      // ColorOS motion only (its zoom pops and reversed opens are what can skip a transitionEnd).
-      if (!colorOSMotionEnabled()) return;
+      transitioning = colorOSMotionEnabled();
+      if (!transitioning) return;
       bound = setTimeout(() => {
         bound = null;
         transitioning = false;

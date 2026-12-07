@@ -25,11 +25,12 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { useAvatarScale } from "@/features/settings/model/avatar-size";
 import { supportLog } from "@/features/support/model/support-log";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
+import { findChatAgent, sameAgentApartFromMessage } from "@/features/workspace/model/directory-agents";
 import { openTraceMark } from "@/shared/lib/open-trace";
 import { isAndroid } from "@/shared/lib/platform";
 import {
@@ -40,6 +41,7 @@ import {
   releaseLiveZoomHome,
   resolveZoomAvatar,
   resolveZoomOrigin,
+  type ZoomOrigin,
 } from "./liveZoom";
 import { chatBackHeld, holdPredictiveBack, predictiveBack, watchChatBackHolds } from "./predictiveBack";
 import { useColorOSMotion } from "./useColorOSMotion";
@@ -63,8 +65,9 @@ function crit(t: number): number {
   "worklet";
   return (1 - (1 + CRIT_K * t) * Math.exp(-CRIT_K * t)) / CRIT_NORM;
 }
-/** The clock value whose eased value is `value` (crit is monotonic): to turn an open into a close mid-way. */
+/** Resume the open at the eased progress of a close that did not pop. */
 function critInverse(value: number): number {
+  "worklet";
   let low = 0;
   let high = 1;
   for (let step = 0; step < 24; step += 1) {
@@ -164,7 +167,7 @@ type MotionFlags = {
 /**
  * The open, close and predictive back of a zoomed chat, on its live root. Never holds the route's
  * removal (no usePreventRemove): a Back starts the close and the chat pops itself when it ends, by
- * BACK_HARD_MS at the latest; a second Back pops at once. The pop is this route's own (`source`).
+ * BACK_HARD_MS at the latest. A second Back joins the close. The pop is this route's own (`source`).
  * Every flag here is reset by focus, a cancel, the hard bound (+ recovery) or unmount.
  */
 function useLiveZoomMotion(
@@ -186,6 +189,7 @@ function useLiveZoomMotion(
   const { enabled, reduceMotion } = useColorOSMotion();
   const active = isAndroid && enabled && !reduceMotion;
   const held = useSyncExternalStore(watchChatBackHolds, chatBackHeld);
+  const mounted = useRef(true);
   const activeNow = useRef(active);
   activeNow.current = active;
   const settledCallback = useRef(onSettled);
@@ -198,7 +202,7 @@ function useLiveZoomMotion(
     /** The open has finished: once, the chat's deferred work may start. */
     opened() {
       // Never during a close: the frosts and deferred content would commit under the moving chat.
-      if (st.settled || st.leaving) return;
+      if (!mounted.current || st.settled || st.leaving) return;
       st.settled = true;
       // Build 14: the chat covers home now: home's blurs pause as the chat's frosts start.
       coverLiveZoomHome(routeKey);
@@ -225,19 +229,20 @@ function useLiveZoomMotion(
       if (st.recover) clearTimeout(st.recover);
       st.recover = null;
       st.gestureOn = false;
-      gesture.set(withSpring(0, SPRING_BACK));
       const done = api.opened;
-      // From where the close got to, on the open's curve again (the same eased point, no jump).
-      if (closing.get() > 0) {
-        visible.set(critInverse(1 - crit(1 - visible.get())));
-        closing.set(0);
-      }
-      visible.set(
-        openClock((finished) => {
-          "worklet";
-          if (finished) scheduleOnRN(done);
-        }),
-      );
+      scheduleOnUI(() => {
+        "worklet";
+        gesture.set(withSpring(0, SPRING_BACK));
+        if (closing.get() > 0) {
+          visible.set(critInverse(visible.get()));
+          closing.set(0);
+        }
+        visible.set(
+          openClock((finished) => {
+            if (finished) scheduleOnRN(done);
+          }),
+        );
+      });
     },
     dropGesture() {
       if (!st.gestureOn) return;
@@ -260,14 +265,14 @@ function useLiveZoomMotion(
       }
       if (!navigation.isFocused()) return false;
       const timer = setTimeout(() => {
-        api.closed();
-        api.popNow();
-        // Defense in depth: a pop that still left the chat on top shows the chat again.
+        // A pop that still left the chat on top shows the chat again.
         st.recover = setTimeout(() => {
           st.recover = null;
           const state = navigation.getState();
           if (state.routes[state.index]?.key === routeKey) api.showAgain();
         }, RECOVER_MS);
+        if (st.leaving?.popped) api.popNow();
+        else api.closed();
       }, BACK_HARD_MS);
       st.leaving = { popped: false, timer };
       st.gestureOn = false;
@@ -278,20 +283,20 @@ function useLiveZoomMotion(
       releaseLiveZoomHome(routeKey);
       closingCallback.current();
       resolveOrigin();
-      // From where it is (mid-open, or shrunk by the gesture) to closed, on the close's curve: it leaves
-      // at once and lands softly in the element. The same eased point, so a close mid-open does not jump.
-      // The gesture's extra shrink and shift go with it, so the card lands exactly on the element.
-      const from = closing.get() > 0 ? visible.get() : Math.min(1, Math.max(0.05, crit(visible.get())));
-      closing.set(1);
-      visible.set(from);
-      const duration = Math.max(110, CLOSE_MS * from);
-      if (gesture.get() > 0) gesture.set(withTiming(0, { duration, easing: CLOSE_EASE }));
       const done = api.closed;
-      visible.set(
-        withTiming(0, { duration, easing: CLOSE_EASE }, (finished) => {
-          if (finished) scheduleOnRN(done);
-        }),
-      );
+      scheduleOnUI(() => {
+        "worklet";
+        const from = visible.get();
+        const duration = Math.max(110, CLOSE_MS * from);
+        // Reverse an unfinished open on its own path, including its avatar and content fades.
+        if (from >= 1) closing.set(1);
+        gesture.set(withTiming(0, { duration, easing: CLOSE_EASE }));
+        visible.set(
+          withTiming(0, { duration, easing: CLOSE_EASE }, (finished) => {
+            if (finished) scheduleOnRN(done);
+          }),
+        );
+      });
       return true;
     },
   }).current;
@@ -324,6 +329,7 @@ function useLiveZoomMotion(
   // Focus (in front again) resets every flag a Back or a gesture can set; blur drops a gesture;
   // unmount clears the timers and lets home's blurs run again.
   useEffect(() => {
+    mounted.current = true;
     const subscriptions = [
       navigation.addListener("focus", () => {
         if (st.leaving || st.gestureOn) api.showAgain();
@@ -333,6 +339,7 @@ function useLiveZoomMotion(
       }),
     ];
     return () => {
+      mounted.current = false;
       for (const unsubscribe of subscriptions) unsubscribe();
       const current = st.leaving;
       st.leaving = null;
@@ -395,16 +402,19 @@ function LiveZoomFrame({
   zoom,
   routeKey,
   agentId,
+  serverId,
   children,
 }: {
   zoom: LiveZoom;
   routeKey: string;
   agentId?: string;
+  serverId?: string;
   children: ReactNode;
 }) {
   const background = String(useThemeColor("background") ?? "#000");
-  const agent = useMobileWorkspaceSelector((current) =>
-    agentId ? current.agents.find((item) => item.id === agentId) : undefined,
+  const agent = useMobileWorkspaceSelector(
+    (current) => (agentId ? findChatAgent(current.agents, agentId, serverId, current.activeServer.id) : undefined),
+    (previous, next) => previous !== undefined && next !== undefined && sameAgentApartFromMessage(previous, next),
   );
   const hasAgent = Boolean(agent);
   const avatarScale = useAvatarScale((state) => state.scale);
@@ -414,50 +424,29 @@ function LiveZoomFrame({
   const gesture = useSharedValue(0);
   const edge = useSharedValue(1);
   const closing = useSharedValue(0);
-  const originX = useSharedValue(zoom.origin.x);
-  const originY = useSharedValue(zoom.origin.y);
-  const originW = useSharedValue(zoom.origin.width);
-  const originH = useSharedValue(zoom.origin.height);
-  const initialClose = zoom.avatarOrigin ?? zoom.origin;
-  const closeX = useSharedValue(initialClose.x);
-  const closeY = useSharedValue(initialClose.y);
-  const closeW = useSharedValue(initialClose.width);
-  const closeH = useSharedValue(initialClose.height);
+  // A full-width list row would paint a screen-wide strip of the agent's color.
+  const [openAvatar] = useState(() => (agentId ? zoom.avatarOrigin : undefined));
+  const openOrigin = openAvatar ?? zoom.origin;
+  const openFromAvatar = openAvatar !== undefined;
+  const morphSize = openFromAvatar ? Math.min(openOrigin.width, openOrigin.height) : MORPH_AVATAR_BASE;
+  const closeOrigin = useSharedValue(zoom.avatarOrigin ?? zoom.origin);
   useEffect(() => {
     if (zoom.avatarOrigin) return;
     resolveZoomAvatar(zoom.chatId, (rect) => {
       zoom.avatarOrigin = rect;
-      closeX.set(rect.x);
-      closeY.set(rect.y);
-      closeW.set(rect.width);
-      closeH.set(rect.height);
+      closeOrigin.set(rect);
     });
-  }, [zoom, closeX, closeY, closeW, closeH]);
+  }, [zoom, closeOrigin]);
   const resolveOrigin = useCallback(() => {
-    const resolved = resolveZoomAvatar(zoom.chatId, (rect) => {
-      if (visible.get() < 0.35) return;
-      zoom.avatarOrigin = rect;
-      closeX.set(rect.x);
-      closeY.set(rect.y);
-      closeW.set(rect.width);
-      closeH.set(rect.height);
-    });
-    if (resolved) return;
-    resolveZoomOrigin(zoom, (rect) => {
-      if (visible.get() < 0.35) return;
-      zoom.origin = rect;
-      originX.set(rect.x);
-      originY.set(rect.y);
-      originW.set(rect.width);
-      originH.set(rect.height);
-      if (!zoom.avatarOrigin) {
-        closeX.set(rect.x);
-        closeY.set(rect.y);
-        closeW.set(rect.width);
-        closeH.set(rect.height);
-      }
-    });
-  }, [zoom, visible, originX, originY, originW, originH, closeX, closeY, closeW, closeH]);
+    const update = (rect: ZoomOrigin) => {
+      scheduleOnUI(() => {
+        "worklet";
+        // A late measurement would move the landing point under the shrinking card.
+        if (visible.get() >= 0.35) closeOrigin.set(rect);
+      });
+    };
+    if (!resolveZoomAvatar(zoom.chatId, update) && !zoom.avatarOrigin) resolveZoomOrigin(zoom, update);
+  }, [zoom, visible, closeOrigin]);
   // One commit after the open (the chat's frosts start), one at a close's start (they stop).
   const [settled, setSettled] = useState(false);
   const onSettled = useCallback(() => setSettled(true), []);
@@ -481,22 +470,24 @@ function LiveZoomFrame({
     const clock = visible.get();
     const isClosing = closing.get() > 0;
     const drag = 1 - (1 - gesture.get()) ** 3;
-    const centreX = originX.get() + originW.get() / 2;
+    const centreX = openOrigin.x + openOrigin.width / 2;
     if (isClosing) {
       const t = 1 - clock;
       const circleProgress = t;
-      const targetDiameter = Math.min(closeW.get(), closeH.get()) * (hasAgent ? avatarScale : 1);
+      const rect = closeOrigin.get();
+      const targetDiameter = Math.min(rect.width, rect.height) * (hasAgent ? avatarScale : 1);
       const targetScale = Math.max(0.05, targetDiameter / width);
       const travel = t;
       const scale = 1 - (1 - targetScale) * travel;
       const half = height / 2 - (height / 2 - width / 2) * circleProgress;
-      const targetCentreX = closeX.get() + closeW.get() / 2;
-      const targetCentreY = closeY.get() + closeH.get() / 2;
+      const targetCentreX = rect.x + rect.width / 2;
+      const targetCentreY = rect.y + rect.height / 2;
       const total = scale * (1 - GESTURE_SCALE * drag);
       const circleRadius = (width / 2) * circleProgress;
       return {
         clock,
         open: clock,
+        contentOpacity: Math.max(0, 1 - t / 0.14),
         closing: true,
         t,
         scale: total,
@@ -507,14 +498,15 @@ function LiveZoomFrame({
       };
     }
     const open = crit(clock);
-    const startScale = Math.min(1, Math.max(0.05, originW.get() / width));
+    const startScale = Math.min(1, Math.max(0.05, openOrigin.width / width));
     const scale = startScale + (1 - startScale) * open;
-    const half = originH.get() / (2 * startScale) + (height / 2 - originH.get() / (2 * startScale)) * open;
-    const centreY = originY.get() + originH.get() / 2;
+    const half = openOrigin.height / (2 * startScale) + (height / 2 - openOrigin.height / (2 * startScale)) * open;
+    const centreY = openOrigin.y + openOrigin.height / 2;
     const total = scale * (1 - GESTURE_SCALE * drag);
     return {
       clock,
       open,
+      contentOpacity: Math.min(1, Math.max(0, (clock - CONTENT_FADE_FROM) / CONTENT_FADE_SHARE)),
       closing: false,
       t: 0,
       scale: total,
@@ -547,18 +539,15 @@ function LiveZoomFrame({
   });
   const contentStyle = useAnimatedStyle(() => {
     const c = card.get();
-    const opacity = c.closing
-      ? Math.max(0, 1 - c.t / 0.14)
-      : Math.min(1, Math.max(0, (c.clock - CONTENT_FADE_FROM) / CONTENT_FADE_SHARE));
     return {
-      opacity,
+      opacity: c.contentOpacity,
       transform: [{ translateY: height / 2 - c.half }],
     };
   });
   const blobFillStyle = useAnimatedStyle(() => {
     const c = card.get();
     if (!hasAgent) return { opacity: 0 };
-    if (!c.closing) return { opacity: 1 - Math.min(1, Math.max(0, (c.clock - 0.5) / 0.25)) };
+    if (!c.closing) return { opacity: openFromAvatar ? 1 - c.open : 0 };
     const fadeIn = Math.min(1, Math.max(0, (c.t - 0.14) / 0.24));
     const fadeOut = Math.min(1, Math.max(0, 1 - (c.t - 0.52) / 0.28));
     return {
@@ -568,16 +557,17 @@ function LiveZoomFrame({
   const blobAvatarStyle = useAnimatedStyle(() => {
     const c = card.get();
     if (!hasAgent) return { opacity: 0 };
-    const avatarBase = MORPH_AVATAR_BASE * Math.min(1, avatarScale);
+    const avatarBase = morphSize * (openFromAvatar ? avatarScale : Math.min(1, avatarScale));
     if (!c.closing) {
-      const diameter = Math.min(closeW.get(), closeH.get()) * avatarScale;
-      const centreX = closeX.get() + closeW.get() / 2;
-      const centreY = closeY.get() + closeH.get() / 2;
+      const rect = openAvatar ?? closeOrigin.get();
+      const diameter = Math.min(rect.width, rect.height) * avatarScale;
+      const centreX = rect.x + rect.width / 2;
+      const centreY = rect.y + rect.height / 2;
       return {
-        opacity: 1 - Math.min(1, Math.max(0, (c.clock - 0.5) / 0.25)),
+        opacity: 1 - c.contentOpacity,
         transform: [
-          { translateX: ((centreX - originX.get() - originW.get() / 2) * (1 - c.open)) / c.scale },
-          { translateY: ((centreY - originY.get() - originH.get() / 2) * (1 - c.open)) / c.scale },
+          { translateX: ((centreX - openOrigin.x - openOrigin.width / 2) * (1 - c.open)) / c.scale },
+          { translateY: ((centreY - openOrigin.y - openOrigin.height / 2) * (1 - c.open)) / c.scale },
           { scale: (diameter + (width - diameter) * c.open) / (avatarBase * c.scale) },
         ],
       };
@@ -626,8 +616,9 @@ function LiveZoomFrame({
               color={agent.avatarColor}
               seed={agent.avatarSeed}
               avatarUrl={agent.avatarUrl}
-              size={MORPH_AVATAR_BASE}
-              maxScale={1}
+              size={morphSize}
+              maxScale={openFromAvatar ? undefined : 1}
+              thinkingDots={false}
               animateIdle={false}
               activityMood="idle"
             />
@@ -650,8 +641,9 @@ export function withLiveZoom<P extends object>(Screen: ComponentType<P>) {
     if (!zoom) return <Screen {...props} />;
     const { params } = route;
     const agentId = params && "agentId" in params && typeof params.agentId === "string" ? params.agentId : undefined;
+    const serverId = params && "serverId" in params && typeof params.serverId === "string" ? params.serverId : undefined;
     return (
-      <LiveZoomFrame zoom={zoom} routeKey={routeKey} agentId={agentId}>
+      <LiveZoomFrame zoom={zoom} routeKey={routeKey} agentId={agentId} serverId={serverId}>
         <Screen {...props} />
       </LiveZoomFrame>
     );

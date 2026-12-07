@@ -247,12 +247,12 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
           messageAliases={NO_ALIASES}
           referenceMessages={NO_MESSAGES}
           hasOlder={false}
+          olderCursor={null}
           olderLoading={false}
           olderError={false}
           onLoadOlder={() => {}}
           muted={muted}
           showStarter={false}
-          topInset={insets.top}
           onRetryHistory={() => {}}
         />
         <Animated.View
