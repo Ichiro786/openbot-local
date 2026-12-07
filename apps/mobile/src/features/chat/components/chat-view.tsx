@@ -1424,7 +1424,6 @@ export function ChatView({
                     showStarter={
                       showStarter && serverOnline && canSend && ready && !activity && projectedMessages.length === 0
                     }
-                    topInset={insets.top}
                     onRetryHistory={fetchHistory}
                     focusMessageId={focusMessageId}
                     focusUnread={focusUnread}
@@ -1441,7 +1440,7 @@ export function ChatView({
                 !ready &&
                 messages.length === 0 &&
                 (server?.initialConnectionPending || (serverOnline && !historyLoadFailed)) ? (
-                  <ChatOpeningSkeleton top={insets.top + 84} />
+                  <ChatOpeningSkeleton top={motion.header} />
                 ) : null}
               </ChatFrostTarget>
               <Animated.View

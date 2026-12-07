@@ -738,7 +738,6 @@ function AgentTaskChat({
           onFocusPlaced={clearFocus}
           muted={muted}
           showStarter={false}
-          topInset={insets.top}
           onRetryHistory={retryHistory}
         />
         <Animated.View

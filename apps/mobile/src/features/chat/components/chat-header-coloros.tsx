@@ -117,27 +117,40 @@ export function ColorOSChatHeader({
   // Build 13 (Syed: #102's full-strength frost down to the pill read as grey smoke behind the name):
   // back to this, plus the cut-outs below.
   const bandHeight = topInset + ROW_TOP + AVATAR - OVERLAP - BAND_GAP;
-  const pillTop = topInset + ROW_TOP + AVATAR - OVERLAP;
-  const pillBottom = pillTop + PILL_HEIGHT;
   // Build 11.3 batch 1 + build 13: the name pill, Back and ••• each get a full-strength frost + dim cut
   // from the band's one blur, in their own shape (text under them never reads sharp), then their solid
   // glass fill. The pill is centred in the middle column, as the row lays it out.
   const [pillWidth, setPillWidth] = useState(0);
   const screenWidth = useWindowDimensions().width;
-  const glassTop = topInset + ROW_TOP + SIDE_TOP + GLASS_INSET;
-  const glassSize = GLASS_SIZE;
-  const cutOuts = [
-    ...(showBack ? [{ x: padLeft + GLASS_INSET, y: glassTop, width: glassSize, height: glassSize }] : []),
-    {
-      x: screenWidth - padRight - MORE_WIDTH + GLASS_INSET,
-      y: glassTop,
-      width: MORE_WIDTH - GLASS_INSET * 2,
-      height: glassSize,
-    },
-    ...(pillWidth > 0
-      ? [{ x: (screenWidth + padLeft - padRight - pillWidth) / 2, y: pillTop, width: pillWidth, height: PILL_HEIGHT }]
-      : []),
-  ];
+  const scrim = Boolean(frostTarget) && !menuDouble && !plusMenu;
+  const band = useMemo(() => {
+    const pillTop = bandHeight + BAND_GAP;
+    const glassTop = topInset + ROW_TOP + SIDE_TOP + GLASS_INSET;
+    const cutOuts = [
+      ...(showBack ? [{ x: padLeft + GLASS_INSET, y: glassTop, width: GLASS_SIZE, height: GLASS_SIZE }] : []),
+      {
+        x: screenWidth - padRight - MORE_WIDTH + GLASS_INSET,
+        y: glassTop,
+        width: MORE_WIDTH - GLASS_INSET * 2,
+        height: GLASS_SIZE,
+      },
+      ...(pillWidth > 0
+        ? [{ x: (screenWidth + padLeft - padRight - pillWidth) / 2, y: pillTop, width: pillWidth, height: PILL_HEIGHT }]
+        : []),
+    ];
+    return (
+      <GlassBand
+        target={frostTarget}
+        shown={bandOn}
+        solid={(topInset * 0.25) / bandHeight}
+        fadeHeight={bandHeight}
+        shapes={cutOuts}
+        // Build 14: from the chat's first frame (the blur starts after the open, and stops for its close).
+        scrim={scrim}
+        style={[styles.band, { top: 0, height: pillTop + PILL_HEIGHT }]}
+      />
+    );
+  }, [bandHeight, bandOn, frostTarget, padLeft, padRight, pillWidth, screenWidth, scrim, showBack, topInset]);
   // Not drawn any more (hotfix 11.1: name only); TalkBack still hears the role, or the description.
   const subtitle = useMobileWorkspaceSelector((current) => {
     if (target.kind === "channel") return "";
@@ -192,16 +205,7 @@ export function ColorOSChatHeader({
   );
   return (
     <>
-      <GlassBand
-        target={frostTarget}
-        shown={bandOn}
-        solid={(topInset * 0.25) / bandHeight}
-        fadeHeight={bandHeight}
-        shapes={cutOuts}
-        // Build 14: from the chat's first frame (the blur starts after the open, and stops for its close).
-        scrim={Boolean(frostTarget) && !menuDouble && !plusMenu}
-        style={[styles.band, { top: 0, height: pillBottom }]}
-      />
+      {band}
       <View
         pointerEvents="box-none"
         accessibilityElementsHidden={accessibilityHidden}

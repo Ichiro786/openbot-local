@@ -30,7 +30,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { scheduleOnRN } from "react-native-worklets";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { useUniwind } from "uniwind";
 import { create } from "zustand";
 import { ANDROID_BLUR } from "@/shared/components/glass-capsule";
@@ -80,6 +80,7 @@ export type GlassMenuPauses = "composer" | "header";
 
 type GlassMenuRequest = {
   key: number;
+  frost: RefObject<ViewInstance | null> | null;
   /** The anchor in window coordinates (`measureInWindow`), or null to open in the middle. */
   anchor: GlassMenuAnchor | null;
   title?: string;
@@ -142,14 +143,11 @@ function once<A extends unknown[]>(fn: (...args: A) => void): (...args: A) => vo
   };
 }
 
-const useGlassMenuStore = create<{ request: GlassMenuRequest | null; frosted: boolean }>(() => ({
-  request: null,
-  frosted: false,
-}));
+const useGlassMenuStore = create<{ request: GlassMenuRequest | null }>(() => ({ request: null }));
 /** Build 10: whether an open glass menu frosts (draws at least one blur), for a screen's blur budget. */
 export function useGlassMenuFrostOpen(): boolean {
   const dialog = useSyncExternalStore(appDialogs.subscribe, appDialogs.getFrosted);
-  const menuOpen = useGlassMenuStore((s) => s.request !== null && s.frosted);
+  const menuOpen = useGlassMenuStore((s) => Boolean(s.request?.frost));
   return dialog || menuOpen;
 }
 
@@ -157,7 +155,7 @@ export function useGlassMenuFrostOpen(): boolean {
 export function useGlassMenuPauses(surface: GlassMenuPauses): boolean {
   const dialog = useSyncExternalStore(appDialogs.subscribe, appDialogs.getFrosted);
   const menuOpen = useGlassMenuStore(
-    (s) => s.request !== null && s.frosted && (s.request.pauses ?? "composer") === surface,
+    (s) => Boolean(s.request?.frost) && (s.request?.pauses ?? "composer") === surface,
   );
   return dialog || menuOpen;
 }
@@ -165,7 +163,7 @@ export function useGlassMenuPauses(surface: GlassMenuPauses): boolean {
 /** Whether an open glass menu draws two blurs (reaction bar + card), so a screen can pause its own. */
 export function useGlassMenuDoubleFrost(): boolean {
   const dialog = useSyncExternalStore(appDialogs.subscribe, appDialogs.getFrosted);
-  const menuOpen = useGlassMenuStore((s) => Boolean(s.request?.reactions) && s.frosted);
+  const menuOpen = useGlassMenuStore((s) => Boolean(s.request?.reactions && s.request.frost));
   return dialog || menuOpen;
 }
 
@@ -187,16 +185,20 @@ const cancelled = new Set<number>();
  * the header). Returns the request key, or null when no host is mounted so the caller keeps its own
  * menu. A menu that is already open is replaced; its onClose runs first.
  */
-export function openGlassMenu(request: Omit<GlassMenuRequest, "key">): number | null {
-  if (!hostMounted) return null;
+export function openGlassMenu(request: Omit<GlassMenuRequest, "key" | "frost">): number | null {
+  if (!hostMounted || !hostBox) return null;
   const previous = useGlassMenuStore.getState().request;
   const key = nextKey++;
   // Each callback runs at most once, whichever path (choice, back, outside tap, replace, unmount) ends it.
   useGlassMenuStore.setState({
-    request: { ...request, key, onClose: once(request.onClose), onSelect: once(request.onSelect) },
-    // Build 11 (e2e: 4 live blurs on a message long-press): the screen's own blurs (header band,
-    // composer) pause in the same commit that mounts the menu's, not one effect later.
-    frosted: ANDROID_BLUR && currentFrostTarget() !== null,
+    request: {
+      ...request,
+      key,
+      // The overlay and the screen reserve their blurs from the same target in the same commit.
+      frost: ANDROID_BLUR ? currentFrostTarget() : null,
+      onClose: once(request.onClose),
+      onSelect: once(request.onSelect),
+    },
   });
   previous?.onClose(false);
   return key;
@@ -220,7 +222,7 @@ export function closeGlassMenu(key: number): void {
   setTimeout(() => cancelled.delete(key), CLOSE_SAFETY_MS + 100);
   const request = useGlassMenuStore.getState().request;
   if (request?.key !== key) return;
-  useGlassMenuStore.setState({ request: null, frosted: false });
+  useGlassMenuStore.setState({ request: null });
   request.onClose(false);
 }
 
@@ -243,13 +245,16 @@ export function GlassMenuHost() {
     hostMounted = true;
     return () => {
       hostMounted = false;
+      hostBox = null;
       const open = useGlassMenuStore.getState().request;
       useGlassMenuStore.setState({ request: null });
       open?.onClose(false);
     };
   }, []);
   const onLayout = (_event: LayoutChangeEvent) => {
-    host.current?.measureInWindow((x, y, width, height) => {
+    const view = host.current;
+    view?.measureInWindow((x, y, width, height) => {
+      if (host.current !== view) return;
       if ([x, y, width, height].every(Number.isFinite) && width > 0 && height > 0) {
         hostBox = { x, y, width, height };
         setBox(hostBox);
@@ -331,15 +336,7 @@ function GlassMenuOverlay({
   const dark = useUniwind().theme === "dark";
   const safe = useSafeAreaInsets();
   const gradientId = `glass-menu-${useId().replaceAll(":", "")}`;
-  // Read once per open: the focused screen's target, only where Android draws the blur.
-  const [frost] = useState<RefObject<ViewInstance | null> | null>(() => (ANDROID_BLUR ? currentFrostTarget() : null));
-  useEffect(() => {
-    useGlassMenuStore.setState({ frosted: Boolean(frost) });
-    return () => {
-      const current = useGlassMenuStore.getState().request;
-      if (!current || current.key === request.key) useGlassMenuStore.setState({ frosted: false });
-    };
-  }, [frost, request.key]);
+  const frost = request.frost;
 
   // The sub-menu on screen, and the rows of that level.
   const [path, setPath] = useState<number[]>([]);
@@ -428,12 +425,16 @@ function GlassMenuOverlay({
   // Build 11.3 motion B7 (audit N18): the open starts in the commit that mounts the menu, not an
   // effect after its first paint.
   useLayoutEffect(() => {
-    if (!reduceMotion) open.set(withSpring(1, menu.openSpring));
+    if (closing.current) return;
+    open.set(reduceMotion ? 1 : withSpring(1, menu.openSpring));
     fade.set(withTiming(1, { duration: 90, easing: Easing.out(Easing.cubic) }));
-    return () => {
-      if (safety.current) clearTimeout(safety.current);
-    };
   }, [reduceMotion, open, fade]);
+  useEffect(
+    () => () => {
+      if (safety.current) clearTimeout(safety.current);
+    },
+    [],
+  );
 
   // A new level starts at the top of its rows.
   const resetScroll = () => {
@@ -450,7 +451,8 @@ function GlassMenuOverlay({
     done.current = true;
     if (safety.current) clearTimeout(safety.current);
     const { onClose, onSelect, key } = request;
-    if (useGlassMenuStore.getState().request?.key === key) useGlassMenuStore.setState({ request: null });
+    if (useGlassMenuStore.getState().request?.key !== key) return;
+    useGlassMenuStore.setState({ request: null });
     onClose(id !== null);
     if (id === null || handled.current) {
       cancelled.delete(key);
@@ -469,25 +471,25 @@ function GlassMenuOverlay({
   const dismiss = (id: string | null, now?: () => void) => {
     if (closing.current) return;
     closing.current = true;
+    safety.current = setTimeout(() => finish(id), CLOSE_SAFETY_MS);
     closingNow.set(true);
     if (id !== null && now) {
       handled.current = true;
       now();
     }
-    safety.current = setTimeout(() => finish(id), CLOSE_SAFETY_MS);
     fade.set(
       withTiming(0, { duration: 120, easing: Easing.in(Easing.cubic) }, () => {
         runOnJS(finish)(id);
       }),
     );
     if (!reduceMotion) {
-      // Build 11.3 batch 1 (F16): never grow on close. A menu dismissed while still opening (below
-      // closeScale) keeps shrinking from where it is toward the scale it opened from.
-      const now = open.get();
-      const to = now > menu.closeScale ? menu.closeScale : Math.min(now, menu.fromScale);
-      // Build 11.3 motion (F16 review note): the open's own spring, which takes over the running
-      // spring's velocity, so a menu dismissed mid-open turns round without a kink (was a 90 ms timing).
-      open.set(withSpring(to, menu.openSpring));
+      scheduleOnUI(() => {
+        "worklet";
+        // A tap during the open must shrink the menu from its current scale.
+        const scale = open.get();
+        const to = scale > menu.closeScale ? menu.closeScale : Math.min(scale, menu.fromScale);
+        open.set(withSpring(to, menu.openSpring));
+      });
     }
   };
 

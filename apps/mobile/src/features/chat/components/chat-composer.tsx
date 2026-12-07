@@ -279,7 +279,7 @@ export const ChatComposer = memo(function ChatComposer({
   const morph = voice?.presence ?? still;
   const files = attachments?.items ?? NO_FILES;
   const preparing = attachments?.preparing ?? false;
-  const display = mentionDraft(draft);
+  const display = useMemo(() => mentionDraft(draft), [draft]);
   const displayText = display.text;
   const hasDisplayText = displayText.length > 0;
   const [cursor, setCursor] = useState(0);
@@ -292,7 +292,7 @@ export const ChatComposer = memo(function ChatComposer({
     : NO_FILES;
   const previewCrop = previewItem ? (attachments?.scanCrop(previewItem.id) ?? null) : null;
   const [cropping, setCropping] = useState<{ id: string; crop: ScanCrop } | null>(null);
-  const query = mentionQuery(draft, cursor);
+  const query = useMemo(() => mentionQuery(display, cursor), [display, cursor]);
   const [skillPickerOpened, setSkillPickerOpened] = useState(false);
   const skillsOnly = skillPickerOpened || query?.trigger === "$";
   const hasQuery = query !== null;

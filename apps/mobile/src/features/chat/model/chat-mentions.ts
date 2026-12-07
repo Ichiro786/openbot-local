@@ -43,9 +43,8 @@ export function editMentionDraft(source: string, next: string): string {
   return result;
 }
 
-export function mentionQuery(source: string, cursor: number) {
+export function mentionQuery(draft: ReturnType<typeof mentionDraft>, cursor: number) {
   if (cursor < 0) return null;
-  const draft = mentionDraft(source);
   const match = /(?:^|\s)([@$])([^@$\n]*)$/u.exec(draft.text.slice(0, cursor));
   const query = match?.[2];
   if (query === undefined) return null;

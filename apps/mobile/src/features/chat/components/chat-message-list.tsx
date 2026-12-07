@@ -405,7 +405,6 @@ interface ChatMessageListProps {
   onLoadOlder: () => void;
   muted: ViewStyle["backgroundColor"];
   showStarter: boolean;
-  topInset: number;
   onRetryHistory: () => void;
   onReply?: (message: ChatBubbleMessage) => void;
   onBranch?: (message: ChatBubbleMessage) => void;
@@ -1351,7 +1350,7 @@ interface RowContextValue {
   responseVisible: boolean;
   responseStyle: ComponentProps<typeof Animated.View>["style"];
   firstUserId: string | null;
-  messagesById: ReadonlyMap<string, ChatMessage>;
+  replySource: (id: string) => ChatMessage | undefined;
   promptController: QuestionPromptController | undefined;
   upload: ChatUpload | null | undefined;
   outboxStatuses: ReadonlyMap<string, OutboxRowStatus> | undefined;
@@ -1605,7 +1604,7 @@ function ChatRow({ item, index }: { item: VisibleMessage; index: number }) {
       isFirstUser={message.id === row.firstUserId}
       source={
         message.kind === "message" && message.replyToMessageId
-          ? row.messagesById.get(message.replyToMessageId)
+          ? row.replySource(message.replyToMessageId)
           : undefined
       }
       questionForm={message.id === row.promptController?.messageId ? row.promptController : undefined}
@@ -1968,7 +1967,6 @@ export const ChatMessageList = memo(function ChatMessageList({
   onLoadOlder,
   muted,
   showStarter,
-  topInset,
   onRetryHistory,
   onReply,
   onBranch,
@@ -2008,10 +2006,13 @@ export const ChatMessageList = memo(function ChatMessageList({
   const agentsById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
   const rowAgents = useKeptValue(agents, sameRowAgents);
   const rowAgentsById = useMemo(() => new Map(rowAgents.map((agent) => [agent.id, agent])), [rowAgents]);
-  const messagesById = useMemo(
-    () => indexChatMessages(messages, messageAliases, referenceMessages),
-    [messages, messageAliases, referenceMessages],
-  );
+  const replySource = useMemo(() => {
+    let index: ReadonlyMap<string, ChatMessage> | undefined;
+    return (id: string) => {
+      index ??= indexChatMessages(messages, messageAliases, referenceMessages);
+      return index.get(id);
+    };
+  }, [messages, messageAliases, referenceMessages]);
   const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
   useEffect(() => stopReadAloud, []);
   useEffect(() => {
@@ -2215,7 +2216,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   useEffect(() => {
     if (unreadRowMissing || shownWithoutUnread) focusHandlers.current.onFocusPlaced?.();
   }, [unreadRowMissing, shownWithoutUnread, focusHandlers]);
-  const header = topInset + 84;
+  const header = motion.header;
   const screen = useWindowDimensions();
   const tailRow = rows[tailIndex];
   const tailHasImages = tailRow?.kind === "message" && Boolean(tailRow.attachments?.some(isStackImage));
@@ -2445,7 +2446,6 @@ export const ChatMessageList = memo(function ChatMessageList({
     );
   const { responseStyle, responseVisible } = motion;
   const promptController = questionForm?.messageId ? questionForm : undefined;
-  const responseIds = useMemo(() => new Set(rows.slice(tailIndex + 1).map((row) => row.id)), [rows, tailIndex]);
   const firstUserId = allRows && tailIndex === 0 && !hasOlder ? (rows[0]?.id ?? null) : null;
   const openBranchSource = useLatest(onOpenBranchSource);
   const canOpenBranchSource = Boolean(onOpenBranchSource);
@@ -2505,6 +2505,10 @@ export const ChatMessageList = memo(function ChatMessageList({
     [routineGroupsState],
   );
   const listRows = useListRows(rows, routineRowType);
+  const responseIds = useMemo(
+    () => new Set(listRows.slice(tailIndex + 1).map((row) => row.id)),
+    [listRows, tailIndex],
+  );
   const emptyReplyKey = playbackActive
     ? rows
         .slice(tailIndex + 1)
@@ -2635,7 +2639,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       responseVisible,
       responseStyle,
       firstUserId,
-      messagesById,
+      replySource,
       promptController,
       upload,
       outboxStatuses,
@@ -2669,7 +2673,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       responseVisible,
       responseStyle,
       firstUserId,
-      messagesById,
+      replySource,
       promptController,
       upload,
       outboxStatuses,

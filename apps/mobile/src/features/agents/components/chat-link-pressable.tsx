@@ -7,7 +7,7 @@ import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-
 import { haptics } from "@/shared/lib/haptics";
 import { openTraceMark, openTraceStart } from "@/shared/lib/open-trace";
 import { isAndroid } from "@/shared/lib/platform";
-import { armLiveZoom, registerZoomSource, type ZoomOrigin } from "@/shared/motion/liveZoom";
+import { armLiveZoom, registerZoomSource, resolveZoomAvatar, type ZoomOrigin } from "@/shared/motion/liveZoom";
 import { useColorOSMotion } from "@/shared/motion/useColorOSMotion";
 
 export const ChatNavigationGateContext = createContext<ReturnType<typeof createChatNavigationGate> | null>(null);
@@ -51,6 +51,7 @@ export function ChatLinkPressable({
   // Build 14: the chat grows out of this element and shrinks back into it (re-found by the chat's id).
   const element = useRef<ViewInstance>(null);
   const cachedOrigin = useRef<ZoomOrigin | null>(null);
+  const cachedAvatar = useRef<ZoomOrigin | undefined>(undefined);
   const window = useWindowDimensions();
   const measure = useRef((done: (rect: ZoomOrigin) => void) => {
     element.current?.measureInWindow((x, y, width, height) => {
@@ -71,7 +72,14 @@ export function ChatLinkPressable({
       {...props}
       ref={element}
       onPressIn={(event) => {
-        if (zoom) measure(() => undefined);
+        if (zoom) {
+          cachedOrigin.current = null;
+          cachedAvatar.current = undefined;
+          measure(() => undefined);
+          resolveZoomAvatar(chatId, (rect) => {
+            cachedAvatar.current = rect;
+          });
+        }
         if (chatId && prefetchServerId && !conversationStore.isUpToDate(chatId))
           void loadConversation(chatId, prefetchServerId).catch(() => undefined);
         onPressIn?.(event);
@@ -85,31 +93,24 @@ export function ChatLinkPressable({
         // Build 11.3 council A6: a zoom-open navigates even if this row remounted meanwhile (a list
         // refresh or a settings re-render between the tap and the push dropped the open silently).
         // Link's handler pushes through the router, not through this instance.
+        if (zoom && Date.now() - lastZoomTapAt < ZOOM_TAP_GUARD_MS) return;
+        if (zoom) lastZoomTapAt = Date.now();
+        const tapTop = event.nativeEvent ? event.nativeEvent.pageY - event.nativeEvent.locationY : Number.NaN;
         const navigate = () => {
           openTraceMark("navigate called (after the gate)");
+          if (zoom && onPress) {
+            const origin =
+              cachedOrigin.current ??
+              cachedAvatar.current ??
+              (Number.isFinite(tapTop) ? { x: 0, y: tapTop, width: window.width, height: 72 } : undefined);
+            if (origin) armLiveZoom(origin, chatId, measure, cachedAvatar.current);
+          }
           if (mounted.current || zoom) onPress?.(event);
         };
-        const go = () => {
-          openTraceMark("go: gate request");
-          if (pane) openChatFromPane(pane, chatId, navigate);
-          else if (gate && colorOS && route.name === "connected") gate.request(navigate, navigation.isFocused);
-          else navigate();
-        };
-        if (!zoom) {
-          go();
-          return;
-        }
-        if (Date.now() - lastZoomTapAt < ZOOM_TAP_GUARD_MS) return;
-        lastZoomTapAt = Date.now();
-        // The chat grows from the tapped element (LiveZoomScreen): until it is measured (synchronous on
-        // the new architecture), a full-width strip at the tap.
-        const { pageY, locationY } = event.nativeEvent;
-        const origin: ZoomOrigin = cachedOrigin.current
-          ? { ...cachedOrigin.current }
-          : { x: 0, y: pageY - locationY, width: window.width, height: 72 };
-        armLiveZoom(origin, chatId, measure);
-        measure((rect) => Object.assign(origin, rect));
-        go();
+        openTraceMark("go: gate request");
+        if (pane) openChatFromPane(pane, chatId, navigate);
+        else if (gate && colorOS && route.name === "connected") gate.request(navigate, navigation.isFocused);
+        else navigate();
       }}
     />
   );

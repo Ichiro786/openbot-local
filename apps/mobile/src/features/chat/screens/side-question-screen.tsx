@@ -253,7 +253,6 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
           onLoadOlder={() => {}}
           muted={muted}
           showStarter={false}
-          topInset={insets.top}
           onRetryHistory={() => {}}
         />
         <Animated.View
