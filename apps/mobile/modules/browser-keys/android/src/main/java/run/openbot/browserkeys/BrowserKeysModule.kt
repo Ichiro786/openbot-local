@@ -29,7 +29,7 @@ private val NAMED_KEYS = mapOf(
 class BrowserKeysView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   private val onKey by EventDispatcher()
 
-  var keysEnabled = false
+  var capturesKeys = false
     set(value) {
       field = value
       isFocusable = value
@@ -38,18 +38,18 @@ class BrowserKeysView(context: Context, appContext: AppContext) : ExpoView(conte
     }
 
   fun capture() {
-    if (keysEnabled && isAttachedToWindow && !hasFocus()) requestFocus()
+    if (capturesKeys && isAttachedToWindow && !hasFocus()) requestFocus()
   }
 
   override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-    val payload = if (keysEnabled) payload(keyCode, event) else null
+    val payload = if (capturesKeys) payload(keyCode, event) else null
     if (payload == null) return super.onKeyDown(keyCode, event)
     onKey(payload)
     return true
   }
 
   override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-    if (keysEnabled && payload(keyCode, event) != null) return true
+    if (capturesKeys && payload(keyCode, event) != null) return true
     return super.onKeyUp(keyCode, event)
   }
 
@@ -86,7 +86,7 @@ class BrowserKeysModule : Module() {
       Events("onKey")
 
       Prop("enabled") { view: BrowserKeysView, enabled: Boolean ->
-        view.keysEnabled = enabled
+        view.capturesKeys = enabled
       }
 
       AsyncFunction("capture") { view: BrowserKeysView ->
